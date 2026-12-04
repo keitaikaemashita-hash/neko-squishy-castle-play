@@ -1,5 +1,5 @@
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=7';
-import { canOpen, chestPool, materials, specimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=7';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=8';
+import { canOpen, chestPool, materials, specimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=8';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
   const el=id=>document.getElementById(id);

@@ -8,9 +8,9 @@ export function cameraFor(player) {
 }
 export const spells = ['ほしの たま', 'ほしの シャワー', 'まわる おほしさま', 'つながる かみなり', 'ほしの あらし', 'にじいろ バースト'];
 export const upgrades = {
-  power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, base: 12, step: 23 },
-  friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, base: 22, step: 32 },
-  castle: { name: 'おしろの たて', hint: 'おしろが げんきになる', max: 4, base: 28, step: 29 },
+  power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, levels: 3, caps:[5,10,15], base: 10, step: 6 },
+  friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, levels: 4, caps:[3,7,12], base: 13, step: 8 },
+  castle: { name: 'おしろの たて', hint: 'おしろが げんきになる', max: 4, levels: 4, caps:[4,9,16], base: 15, step: 7 },
 };
 export const worlds = [
   { name: 'いちごの にわ', sky: '#fce7d6', lawn: '#b4d293', edge: '#759d64', path: '#f3dcac', boss: 'ぷるるん', pattern: 'charge', accessory: 'いちご', lineup: ['jelly', 'jelly', 'dash', 'guard'] },

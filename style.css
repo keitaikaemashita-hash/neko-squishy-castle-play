@@ -237,3 +237,22 @@ dialog[data-mode="squish-room"] #toy-status{font-size:clamp(11px,2vw,15px)}
   dialog[data-mode="squish-room"] #toy-status{font-size:11px;min-height:12px}
   dialog[data-mode="squish-room"] .touch-pad{height:clamp(100px,36dvh,174px)}
 }
+
+.loaded-coin #castle-home{box-shadow:0 0 0 2px #ffc273,0 0 11px #eaac62}
+.forge-ranks{font-variant-numeric:tabular-nums}
+.rally.button{display:grid;place-items:center;gap:1px;min-height:44px;font-size:12px;padding:5px 7px;background:#c5eada;border-color:#92c7b5;color:#36524f}
+.rally small{font-size:10px}
+.rally.button:disabled{background:#dedcd8;border-color:#bfb6be;color:#5a5262}
+.rally.button.rally-active{background:#9cd7c0;color:#234543}
+@media(max-height:480px) and (orientation:landscape){
+  .controls{gap:5px}
+  .game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+  .game-actions #battle-chest{grid-column:1/-1;min-width:0}
+  .game-actions>.button{padding:3px 4px}
+  .forge-card{padding:5px;gap:3px}
+  .forge-ranks{font-size:9px;gap:2px}
+  .forge-ranks span{padding:2px 3px}
+  .forge.button{min-height:48px;padding:4px;font-size:12px;gap:2px}
+  .forge small{font-size:9px}
+  .rally.button{padding:3px;font-size:11px}
+}

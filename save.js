@@ -1,7 +1,7 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=7';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=7';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=8';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=8';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=7';
+import { cleanTreasure, treasureState } from './treasure.js?v=8';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -14,12 +14,24 @@ const validPoint = point => !!point && validNumber(point.x, -50, FIELD.width + 5
 const validItems = (items, check) => Array.isArray(items) && items.length < 400 && items.every(item => item && check(item));
 const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
+function upgradeProgress(run) {
+  const valid=(n,max)=>Number.isInteger(n)&&n>=0&&n<=max;
+  const ranks=run.forgeRanks;
+  run.forgeRanks=Object.fromEntries(Object.entries(upgrades).map(([key,item])=>[
+    key,valid(ranks?.[key],item.max*item.levels)?Math.max(ranks[key],run[key]*item.levels):run[key]*item.levels,
+  ]));
+  run.patrolMask=valid(run.patrolMask,3)?run.patrolMask:0;
+  run.patrolReady=run.patrolMask===3&&run.patrolReady===true;
+  run.calls=valid(run.calls,1000000)?run.calls:0;
+  run.rallyUntil=validNumber(run.rallyUntil,0,86400)?run.rallyUntil:0;
+  return run;
+}
 function upgradeArena(run) {
   if (run.arena === 4) {
     run.allyAt = validNumber(run.allyAt,0,86400) ? run.allyAt : 0;
     run.forgeNext = Number.isInteger(run.forgeNext) && run.forgeNext >= 0 && run.forgeNext <= 2 ? run.forgeNext : 0;
     run.treasurePaid = Number.isInteger(run.treasurePaid) && run.treasurePaid >= -1 && run.treasurePaid <= run.wave ? run.treasurePaid : -1;
-    return run;
+    return upgradeProgress(run);
   }
   const dims = run.arena === 3 ? [1040,1127,520,957] : run.arena === 2 ? [780,845,390,718] : [600,650,300,552];
   const [w, h, x0, y0] = dims;
@@ -33,13 +45,13 @@ function upgradeArena(run) {
   for (const enemy of run.enemies) convert(enemy);
   for (const coin of run.drops) { convert(coin); coin.age = Math.min(22, coin.age); }
   const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
-  return Object.assign(run, {
+  return upgradeProgress(Object.assign(run, {
     arena: 4, allyAt:0, forgeNext:0, treasurePaid: -1, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
     bossSpawned: run.bossSpawned ?? (run.wave === 2 && run.spawned > Math.floor(oldTotal * .70)),
     level: run.level ?? Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: run.xp ?? 0,
     study: run.study ?? STUDY_CHARGE, studyCount: run.studyCount ?? 0, blessing: run.blessing ?? 0, spellAt: run.spellAt ?? 0,
     cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0,
-  });
+  }));
 }
 
 function validRun(run) {

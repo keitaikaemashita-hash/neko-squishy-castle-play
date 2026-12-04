@@ -1,5 +1,5 @@
-import { inCastle } from './engine.js?v=7';
-import { worlds } from './worlds.js?v=7';
+import { inCastle } from './engine.js?v=8';
+import { worlds } from './worlds.js?v=8';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },
@@ -100,8 +100,10 @@ export function squeeze(profile,id) {
 export function stashLoot(profile,run) {
   if(!['wave','finish'].includes(run.outcome) || run.treasurePaid>=run.wave) return 0;
   run.treasurePaid=run.wave;
-  const amount=Math.min(1000000-profile.treasure.coins,45,Math.floor(run.coins*.30));
-  run.coins-=amount;
+  const rate=run.outcome==='finish'?8:1;
+  const amount=Math.min(1000000-profile.treasure.coins,rate===8?250:45,
+    Math.floor(rate===8 ? run.coins/rate : run.coins*.30));
+  run.coins-=amount*rate;
   profile.treasure.coins+=amount;
   return amount;
 }

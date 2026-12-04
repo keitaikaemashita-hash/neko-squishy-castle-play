@@ -1,15 +1,15 @@
-import { cameraFor, dotGroups, question, toys, trials, FIELD, VIEW, worlds } from './worlds.js?v=7';
+import { cameraFor, dotGroups, question, toys, trials, FIELD, VIEW, worlds } from './worlds.js?v=8';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, newRun, nextWave,
-  FORGE_HOLD, HEAVY_CARGO, forgeStep, nextForge,
+  FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=7';
-import { renderer } from './art.js?v=7';
-import { persist, readProfile } from './save.js?v=7';
-import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=7';
-import { drawSpecimen } from './squish-art.js?v=7';
-import { toyRoom } from './squish-ui.js?v=7';
-import { stagePlan } from './waves.js?v=7';
+} from './engine.js?v=8';
+import { renderer } from './art.js?v=8';
+import { persist, readProfile } from './save.js?v=8';
+import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=8';
+import { drawSpecimen } from './squish-art.js?v=8';
+import { toyRoom } from './squish-ui.js?v=8';
+import { stagePlan } from './waves.js?v=8';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -104,14 +104,26 @@ function readout() {
   $('burst-charge').textContent = bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE;
   $('chain').hidden = run.chain < 2;
   $('chain').textContent = run.chain + ' れんさ';
-  $('cargo-warning').hidden=run.cargo<HEAVY_CARGO || home || mode!=='play';
-  $('battle').classList.toggle('overloaded',!$('cargo-warning').hidden);
-  for(const key of ['power','friend','castle']) $('rank-'+key).textContent=run[key];
+  const cargoHint=$('cargo-warning');
+  const needsReturn=run.patrolMask===3&&!run.patrolReady;
+  cargoHint.hidden=home||mode!=='play'||(run.cargo<DELIVERY_HINT&&!needsReturn);
+  cargoHint.textContent=needsReturn?'ほしが そろった！ おしろへ！':'おしろに コインを とどけよう！';
+  $('battle').classList.toggle('loaded-coin',!cargoHint.hidden);
+  for(const key of ['power','friend','castle']){
+    const rank=forgeRank(run,key);
+    $('rank-'+key).textContent=rank+'/'+Math.max(rank,forgeCap(run,key));
+  }
   const next=nextForge(run);
   forgeButton.disabled=mode!=='play'||!home||!next||run.coins<next.cost;
   const shortName={power:'まほう',friend:'なかま',castle:'おしろ'};
-  $('forge-next').textContent=!next?'ぜんぶ さいきょう！':!home?'おしろに もどると つよくできる':
+  $('forge-next').textContent=!next?(run.wave===2?'このステージの さいこうLv':'つぎの なみで Lvが ひらく'):!home?'おしろに もどると つよくできる':
     'つぎ：'+shortName[next.key]+'　◉ '+next.cost+(run.coins<next.cost?'（あと '+(next.cost-run.coins)+'）':'');
+  const call=$('rally'), active=rallyActive(run);
+  call.disabled=mode!=='play'||!canCallRally(run);
+  call.classList.toggle('rally-active',active);
+  $('rally-tip').textContent=active?'てつだい中 '+Math.ceil(run.rallyUntil-run.elapsed)+'びょう':
+    run.patrolReady ? (home?'◉ '+rallyCost(run)+'　18びょう':'おしろで ◉ '+rallyCost(run)) :
+    scoutCount(run)===2?'ほし 2/2　おしろに もどる':'ちずの ★ を まわる '+scoutCount(run)+'/2';
 }
 function stopForge() {
   const id=forgePress;
@@ -553,6 +565,11 @@ on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
 on('study', () => ask('study'));
+on('rally',()=>{
+  if(mode!=='play' || !callRally(run,fx))return;
+  audioReady();chirp([392,493,587,880],.058);
+  readout();save();
+});
 on('castle-home', () => {
   if (mode !== 'play') return;
   clearTap();
@@ -585,7 +602,7 @@ function frame(now) {
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits,
       pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
-      rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
+      rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       if (down.size) steer(run, x, y, 1 / 60);
@@ -593,7 +610,7 @@ function frame(now) {
       lag -= 1 / 60;
     }
     if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge ||
-        before.rush !== isRush(run) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
+        before.rush !== isRush(run) || before.patrol!==run.patrolMask || before.rallyReady!==run.patrolReady || before.rally!==(rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
         before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
     if (!before.rush && isRush(run)) {
@@ -601,7 +618,7 @@ function frame(now) {
       chirp([247,310,247,391],.060);
     }
     if (before.spawned<stagePlan(run).build && run.spawned===stagePlan(run).build) {
-      toast('ひとやすみ。コインを ひろって おしろへ！',4.8);
+      toast('ひとやすみ。ちずの ふたつの ★ を まわろう！',4.8);
     }
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
     if (before.bursts !== run.bursts) chirp([165, 247, 392, 659, 988, 1319], .059);

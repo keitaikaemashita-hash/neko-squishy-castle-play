@@ -1,5 +1,5 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=7';
-import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=7';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=8';
+import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=8';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -314,7 +314,7 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
 function drawBurst(ctx, effects, soft) {
   for (const ring of effects.rings) {
     const big = ring.style === 'burst';
-    const progress = 1 - ring.life / (big ? .84 : .55);
+    const progress = Math.max(0,Math.min(1,1-ring.life/(big ? .84 : .55)));
     const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2.5) + 4;
     ctx.save();
     ctx.globalAlpha = Math.min(1, ring.life * (big ? 2.3 : 3));
@@ -457,12 +457,54 @@ function mapDrawer(canvas) {
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#f4e9dc88';
     ctx.strokeRect(mx(cx), my(cy), mx(VIEW.width) - pad, my(VIEW.height) - pad);
+    if(run.waveTime>=4&&!rallyActive(run))for(const pin of patrolPins(run))
+      star(ctx,mx(pin.x),my(pin.y),9,run.patrolMask&pin.bit?'#8fdfcc':'#ffe06e','#593954',4);
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
       enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
     star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
     ellipse(ctx, mx(run.player.x), my(run.player.y), 6, 6, '#c1fff0', '#2b554b');
   };
+}
+function castleDetails(ctx,run,soft){
+  const {x,y}=FIELD.gate,rank=forgeRank(run,'castle'),pulse=soft?0:Math.sin(run.elapsed*3)*3;
+  if(rank>=2){
+    for(const side of [-1,1]){
+      const x1=x+side*95,y1=y-88;
+      stroke(ctx,[[x1,y1-23],[x1,y1+19]],'#74465e',4);
+      polygon(ctx,[[x1,y1-20],[x1+side*30,y1-17+pulse],[x1+side*24,y1-6+pulse],[x1,y1-6]],rank>=8?'#ae9aff':'#f5a79e',plum);
+      star(ctx,x1+side*11,y1-12+pulse,5,'#fff0a0',null,4);
+    }
+  }
+  if(rank>=5){
+    for(const side of [-1,1]){
+      const x1=x+side*103,y1=y+38;
+      ellipse(ctx,x1,y1+13,18,7,'#53354d5d');
+      box(ctx,x1-11,y1-12,22,27,6,rank>=12?'#e4d8ff':'#ffe1bd','#925d70');
+      star(ctx,x1,y1-12,12,rank>=12?'#b1fff0':'#ffc88c','#7a5f9d',4);
+    }
+  }
+  if(rank>=9) {
+    ctx.lineWidth=3;
+    ellipse(ctx,x,y,HOME_RADIUS-2,HOME_RADIUS-2,'#c8a7f53a','#b8a7fdb0');
+  }
+  if(rank>=13) star(ctx,x,y-134+pulse,22,'#fff19a','#9e6587',5);
+  if(rallyActive(run)){
+    ctx.lineWidth=5;
+    ellipse(ctx,x,y,HOME_RADIUS+9,HOME_RADIUS+9,null,'#84f2d9');
+  }
+}
+function allyGear(ctx,spot,rank,extra){
+  if(rank>=4||extra){
+    const x=spot.x+19,y=spot.y-6;
+    polygon(ctx,[[x-12,y-11],[x+2,y-15],[x+13,y-9],[x+12,y+5],[x+1,y+16],[x-10,y+7]],extra?'#91f5db':rank>=9?'#c6b0fc':'#fbd698','#705067');
+    star(ctx,x+1,y-.5,5,rank>=7||extra?'#fff8bd':'#965778',null,4);
+  }
+  if(rank>=7){
+    const x=spot.x,y=spot.y-61;
+    polygon(ctx,[[x-14,y+8],[x-13,y-3],[x-6,y+1],[x,y-8],[x+6,y+1],[x+13,y-3],[x+14,y+8]],rank>=10?'#ffdb80':'#d7edff',plum);
+    if(rank>=10) star(ctx,x,y+1,4,'#ea98c2',null,4);
+  }
 }
 export function renderer(canvas, invalidate, minimap) {
   const drawMap = mapDrawer(minimap);
@@ -522,6 +564,7 @@ export function renderer(canvas, invalidate, minimap) {
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
     const layers = [];
     if (visible(gx, gy, 185)) layers.push({ y: gy + 32, draw: () => {
+      castleDetails(ctx,run,soft);
       if (keep.complete && keep.naturalWidth > 0) {
         const foot = gy + 42, h = 155, w = keep.naturalWidth * h / keep.naturalHeight;
         ellipse(ctx, gx, foot - 4, w * .48, 15, '#57413e4d');
@@ -539,6 +582,12 @@ export function renderer(canvas, invalidate, minimap) {
       }
     } });
     drawBurst(ctx, effects, soft);
+    if(run.waveTime>=4&&!rallyActive(run))for(const pin of patrolPins(run))if(visible(pin.x,pin.y,28)){
+      const visited=Boolean(run.patrolMask&pin.bit), bob=soft?0:Math.sin(run.elapsed*4)*4;
+      ctx.lineWidth=3;
+      ellipse(ctx,pin.x,pin.y-2,31,15,visited?'#a3e8bd59':'#ffec9c73',visited?'#6ac4a9':'#c08857');
+      star(ctx,pin.x,pin.y-34+bob,visited?15:22,visited?'#a4f4ce':'#fff193','#896174',5);
+    }
     for (const drop of run.drops) if (drop.age >= (drop.landing || 0) && visible(drop.x, drop.y, 20)) coin(ctx,drop.x,drop.y,drop.value > 1 ? 13 : 10,soft ? 0 : run.elapsed);
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
       y: enemy.y, draw: () => {
@@ -546,19 +595,21 @@ export function renderer(canvas, invalidate, minimap) {
         else jelly(ctx,enemy,run.elapsed,run.area,soft);
       },
     });
-    const helpers = (count, guard) => {
+    const helpers = (count, guard, extra=false) => {
       for (let i = 0; i < count; i++) {
-        const spot = friendSpot(i, guard);
+        const spot = friendSpot(i+(extra?3:0), guard);
         if (!visible(spot.x, spot.y)) continue;
         layers.push({ y: spot.y, draw: () => {
           if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,guard ? 77 : 87);
           else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
-          if (guard) star(ctx, spot.x, spot.y - 61, 8, '#ffe187', plum, 4);
+          if (guard) star(ctx, spot.x, spot.y - 61, 8, extra?'#abffe7':'#ffe187', plum, 4);
+          if(!guard||extra)allyGear(ctx,spot,forgeRank(run,'friend'),extra);
         } });
       }
     };
-    helpers(run.friend, false);
-    helpers(fortRank(run.deposited), true);
+    helpers(allyCount(run),false);
+    helpers(fortRank(run.deposited),true);
+    if(rallyActive(run))helpers(2,true,true);
     const p = run.player;
     const traveling = Math.hypot(p.tx - p.x, p.ty - p.y) > 3;
     if (traveling && !moving) {
