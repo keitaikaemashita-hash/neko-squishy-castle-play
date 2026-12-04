@@ -1,5 +1,5 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=3';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=3';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=4';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=4';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({

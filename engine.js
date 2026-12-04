@@ -1,4 +1,4 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=3';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=4';
 
 const { width, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -232,7 +232,7 @@ function specialSpell(run, fx) {
 export function releaseBurst(run, fx) {
   if (run.outcome !== 'play' || run.charge < BURST_CHARGE) return false;
   run.charge = 0;
-  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .55, color: '#fdb9e9' });
+  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: '#fdb9e9', style: 'burst' });
   for (const enemy of [...run.enemies]) {
     if (distance(enemy, run.player) > BURST_RADIUS + enemy.radius * .35) continue;
     hurt(run, fx, enemy, 13 + run.power * 4 + run.level, '#ed92cd', false);

@@ -1,10 +1,10 @@
-import { question, spells, toys, trials, upgrades, worlds } from './worlds.js?v=3';
+import { cameraFor, question, spells, toys, trials, upgrades, VIEW, worlds } from './worlds.js?v=4';
 import {
   applyUpgrade, BURST_CHARGE, STUDY_CHARGE, canUpgrade, emptyEffects, learnReward, newRun, nextWave,
-  releaseBurst, revive, rewardId, steer, stopMoving, tick, upgradeCost, xpGoal,
-} from './engine.js?v=3';
-import { drawToy, renderer } from './art.js?v=3';
-import { persist, readProfile } from './save.js?v=3';
+  releaseBurst, revive, rewardId, setTarget, steer, stopMoving, tick, upgradeCost, xpGoal,
+} from './engine.js?v=4';
+import { drawToy, renderer } from './art.js?v=4';
+import { persist, readProfile } from './save.js?v=4';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -16,8 +16,7 @@ let run = profile.run;
 let fx = emptyEffects();
 let mode = 'title';
 let activeQuiz = null;
-let pointer = null;
-let stickX = 0, stickY = 0;
+let pendingTap = null;
 let audio = null;
 let audioAt = 0;
 let lastFrame = 0;
@@ -28,7 +27,6 @@ let saveAvailable = true;
 let needsDraw = true;
 const down = new Set();
 const canvas = $('field');
-const joystick = $('joystick');
 const dialog = $('dialog');
 const panel = $('panel');
 const painter = renderer(canvas, () => { needsDraw = true; });
@@ -93,18 +91,15 @@ function readout() {
     button.setAttribute('aria-label', item.name + '。' + (run[key] >= item.max ? 'さいきょう' : 'コイン ' + upgradeCost(run, key)));
   }
 }
-function clearStick() {
-  const previous = pointer;
-  pointer = null;
-  stickX = stickY = 0;
-  joystick.style.setProperty('--stick-x', '0px');
-  joystick.style.setProperty('--stick-y', '0px');
-  if (previous !== null && joystick.hasPointerCapture(previous)) joystick.releasePointerCapture(previous);
-  if (run) stopMoving(run);
+function clearTap() {
+  const id = pendingTap?.id;
+  pendingTap = null;
+  if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 function stopInput() {
-  clearStick();
+  clearTap();
   down.clear();
+  if (run) stopMoving(run);
 }
 function toast(message, seconds = 3) {
   $('banner').textContent = message;
@@ -113,7 +108,7 @@ function toast(message, seconds = 3) {
 function redraw() {
   if (!run || $('battle').hidden) return;
   painter.resize();
-  painter.draw(run, fx, halfMotion(), down.size > 0 || Math.hypot(stickX, stickY) > .1);
+  painter.draw(run, fx, halfMotion(), down.size > 0);
   needsDraw = false;
 }
 function setBattle(view) {
@@ -166,7 +161,7 @@ function returnToRun() {
   else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
   else {
     resume();
-    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('ひだりの スティックで うごこう！', 7);
+    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('うごきたい ばしょを タップ！', 7);
   }
 }
 function startRun(area, trial = null) {
@@ -317,17 +312,35 @@ function answer(choice, text, quiz) {
     return;
   }
   const { key } = activeQuiz;
+  const previous = { level: run.level, hp: run.hp, coins: run.coins };
   activeQuiz = null;
   const success = key === 'continue' ? revive(run) : key === 'study' ? learnReward(run, fx, true) : applyUpgrade(run, key);
-  if (success) {
-    if (key !== 'study' && key !== 'continue') learnReward(run, fx);
-    profile.correct++;
-    save();
-    chirp([523, 659, 880]);
-  }
-  resume();
-  if (success) toast(key === 'continue' ? 'おしろ ふっかつ！' : key === 'study'
-    ? 'ラッシュ はつどう！ コイン・バーストもゲット！' : (key === 'power' ? spells[run.power] : upgrades[key].name) + ' ＋ ラッシュ！');
+  if (!success) { resume(); return; }
+  if (key !== 'study' && key !== 'continue') learnReward(run, fx);
+  profile.correct++;
+  save();
+  chirp(key === 'continue' ? [523, 659, 880] : [392, 523, 659, 784, 1047], .052);
+  if (key === 'continue') {
+    resume();
+    toast('おしろ ふっかつ！');
+  } else showUpgrade(key, previous);
+}
+function showUpgrade(key, previous) {
+  const name = key === 'study' ? 'まほうラッシュ' : key === 'power' ? spells[run.power] : upgrades[key].name;
+  const symbol = {study:'✧', power:'✦', friend:'♧', castle:'♥'}[key];
+  const benefits = [key === 'study' ? 'まほうラッシュ 14びょう' : 'まほうラッシュ 8びょう'];
+  if (run.level > previous.level) benefits.push('Lv ' + previous.level + ' → ' + run.level);
+  if (run.coins > previous.coins) benefits.push('コイン ＋' + (run.coins - previous.coins));
+  if (run.hp > previous.hp) benefits.push('おしろ ＋' + (run.hp - previous.hp));
+  if (key === 'study') benefits.push('バースト まんたん');
+  const confetti = [[-53,-34],[-50,29],[-28,-52],[-31,52],[54,-23],[52,27],[22,-55],[27,49]]
+    .map(([x,y], i) => '<i style="--dx:' + x + 'px;--dy:' + y + 'px;--angle:' + (i * 57) + 'deg"></i>').join('');
+  openPanel('reveal', '<div class="reveal' + (halfMotion() ? ' reveal-soft' : '') + '" data-reward="' + key + '">' +
+    '<div class="reveal-stage" aria-hidden="true"><div class="reveal-rays"></div><div class="reveal-confetti">' +
+    confetti + '</div><div class="reveal-capsule"></div><div class="reveal-token">' + symbol + '</div></div>' +
+    '<h2 id="dialog-title">' + name + ' ゲット！</h2><ul class="reveal-benefits">' +
+    benefits.map(item => '<li>' + item + '</li>').join('') + '</ul>' + button('reveal-next', 'つづける', true) + '</div>');
+  on('reveal-next', resume);
 }
 function acceptReward() {
   const id = rewardId(run);
@@ -373,31 +386,37 @@ function showReward(animate = true) {
     home();
   });
 }
-function readStick(event) {
-  const bounds = joystick.getBoundingClientRect();
-  const span = bounds.width * .32;
-  const x = (event.clientX - bounds.left - bounds.width / 2) / span;
-  const y = (event.clientY - bounds.top - bounds.height / 2) / span;
-  const distance = Math.hypot(x, y);
-  const strength = Math.min(1, Math.max(0, (distance - .14) / .86));
-  stickX = distance ? x / distance * strength : 0;
-  stickY = distance ? y / distance * strength : 0;
-  joystick.style.setProperty('--stick-x', (stickX * span) + 'px');
-  joystick.style.setProperty('--stick-y', (stickY * span) + 'px');
+function fieldPoint(event) {
+  const bounds = canvas.getBoundingClientRect();
+  const scale = Math.min(bounds.width / VIEW.width, bounds.height / VIEW.height);
+  if (!scale) return null;
+  const left = bounds.left + (bounds.width - VIEW.width * scale) / 2;
+  const top = bounds.top + (bounds.height - VIEW.height * scale) / 2;
+  const x = (event.clientX - left) / scale, y = (event.clientY - top) / scale;
+  if (x < 0 || y < 0 || x > VIEW.width || y > VIEW.height) return null;
+  const camera = cameraFor(run.player);
+  return { x: x + camera.x, y: y + camera.y };
 }
-joystick.addEventListener('pointerdown', event => {
-  if (mode !== 'play' || pointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  pointer = event.pointerId;
-  joystick.setPointerCapture(pointer);
-  readStick(event);
+canvas.addEventListener('pointerdown', event => {
+  if (mode !== 'play' || pendingTap || (event.pointerType === 'mouse' && event.button !== 0) || !fieldPoint(event)) return;
+  pendingTap = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  canvas.setPointerCapture(event.pointerId);
   audioReady();
 });
-joystick.addEventListener('pointermove', event => {
-  if (mode === 'play' && event.pointerId === pointer) readStick(event);
+canvas.addEventListener('pointermove', event => {
+  if (pendingTap?.id !== event.pointerId) return;
+  if (Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) > 16) pendingTap.moved = true;
 });
-for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-  joystick.addEventListener(name, event => {
-    if (event.pointerId === pointer) clearStick();
+canvas.addEventListener('pointerup', event => {
+  if (pendingTap?.id !== event.pointerId) return;
+  const wasTap = !pendingTap.moved && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
+  clearTap();
+  const target = wasTap && mode === 'play' && fieldPoint(event);
+  if (target) setTarget(run, target.x, target.y);
+});
+for (const name of ['pointercancel', 'lostpointercapture']) {
+  canvas.addEventListener(name, event => {
+    if (event.pointerId === pendingTap?.id) clearTap();
   });
 }
 const direction = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
@@ -412,7 +431,7 @@ window.addEventListener('keyup', event => {
   if (down.delete(event.key) && !down.size) stopMoving(run);
 });
 window.addEventListener('blur', () => {
-  if (down.size || pointer !== null) stopInput();
+  if (down.size || pendingTap) stopInput();
 });
 function suspend() {
   stopInput();
@@ -426,7 +445,7 @@ window.addEventListener('pagehide', suspend);
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (mode === 'quiz') leaveQuiz();
-  else if (mode === 'pause') resume();
+  else if (mode === 'pause' || mode === 'reveal') resume();
   else panel.querySelector('#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
 });
 on('start', () => { audioReady(); run ? returnToRun() : profile.collection.length || profile.unlocked ? map() : startRun(0); });
@@ -439,7 +458,7 @@ on('burst', () => {
   if (mode !== 'play' || !releaseBurst(run, fx)) return;
   readout();
   save();
-  chirp([247, 392, 587, 880], .063);
+  chirp([165, 247, 392, 659, 988, 1319], .059);
 });
 for (const node of upgradeButtons) node.onclick = () => ask(node.dataset.upgrade);
 new ResizeObserver(redraw).observe(canvas);
@@ -448,13 +467,13 @@ function frame(now) {
   const dt = lastFrame ? Math.min(.075, (now - lastFrame) / 1000) : 0;
   lastFrame = now;
   if (run && mode === 'play') {
-    let x = stickX, y = stickY;
+    let x = 0, y = 0;
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0 };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
-      steer(run, x, y, 1 / 60);
+      if (down.size) steer(run, x, y, 1 / 60);
       tick(run, fx, 1 / 60);
       lag -= 1 / 60;
     }
@@ -476,7 +495,7 @@ function frame(now) {
     else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();
   }
   if (needsDraw && run && !$('battle').hidden) {
-    painter.draw(run, fx, halfMotion(), down.size > 0 || Math.hypot(stickX, stickY) > .1);
+    painter.draw(run, fx, halfMotion(), down.size > 0);
     needsDraw = false;
   }
   requestAnimationFrame(frame);

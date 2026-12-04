@@ -1,5 +1,5 @@
-import { FIELD, VIEW, worlds } from './worlds.js?v=3';
-import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=3';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=4';
+import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=4';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -314,16 +314,46 @@ function drawBurst(ctx, effects, run, soft) {
     ctx.restore();
   }
   for (const ring of effects.rings) {
-    const progress = 1 - ring.life / .55;
-    const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2) + 5;
+    const big = ring.style === 'burst';
+    const progress = 1 - ring.life / (big ? .84 : .55);
+    const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2.5) + 4;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, ring.life * 3);
-    ctx.lineWidth = soft ? 3 : 7;
-    ellipse(ctx, ring.x, ring.y, r, r, '#eca2e127', ring.color || '#ffe2a6');
-    if (!soft) {
-      for (let i = 0; i < 12; i++) {
-        const a = i * TWO_PI / 12 + progress * .4;
-        star(ctx, ring.x + Math.cos(a) * r, ring.y + Math.sin(a) * r, 8 + i % 3, '#fff3cf', '#9f588a', 4);
+    ctx.globalAlpha = Math.min(1, ring.life * (big ? 2.3 : 3));
+    if (big && !soft) {
+      const { x, y } = ring;
+      const glow = ctx.createRadialGradient(x, y, 2, x, y, r * 1.36);
+      glow.addColorStop(0, '#fff9d8c4');
+      glow.addColorStop(.43, '#ffdfb99c');
+      glow.addColorStop(.71, '#ef8cd29c');
+      glow.addColorStop(1, '#ef8cd200');
+      ellipse(ctx, x, y, r * 1.36, r * 1.36, glow);
+      ctx.lineWidth = 12 * (1 - progress) + 3;
+      ellipse(ctx, x, y, r, r, null, '#fff2aa');
+      ctx.lineWidth = 4;
+      ellipse(ctx, x, y, r * .82, r * .82, null, '#fc9ddc');
+      ellipse(ctx, x, y, r * 1.10, r * 1.10, null, '#dca8ff');
+      for (let i = 0; i < 22; i++) {
+        const a = i * TWO_PI / 22 + progress * .45;
+        const reach = r * (i % 3 === 0 ? 1.20 : .83) + progress * 35;
+        const tip = [x + Math.cos(a) * reach, y + Math.sin(a) * reach];
+        if (i % 3 === 0) stroke(ctx, [
+          [x + Math.cos(a) * reach * .72, y + Math.sin(a) * reach * .72], tip,
+        ], '#fff6bd', 3);
+        star(ctx, ...tip, (1 - progress * .58) * (i % 3 === 0 ? 18 : 10),
+          ['#fff4b1','#fca3d5','#cfe8ff'][i % 3], '#9a609b', i % 2 ? 4 : 5);
+      }
+      if (progress < .58) star(ctx, x, y, 56 * (1 - progress), '#fff7cb', '#e6a1ce', 5);
+    } else {
+      ctx.lineWidth = big ? 5 : soft ? 3 : 7;
+      ellipse(ctx, ring.x, ring.y, r, r, '#eca2e127', ring.color || '#ffe2a6');
+      if (big) {
+        ctx.lineWidth = 2.5;
+        ellipse(ctx, ring.x, ring.y, r * .82, r * .82, null, '#fff2aa');
+      } else if (!soft) {
+        for (let i = 0; i < 12; i++) {
+          const a = i * TWO_PI / 12 + progress * .4;
+          star(ctx, ring.x + Math.cos(a) * r, ring.y + Math.sin(a) * r, 8 + i % 3, '#fff3cf', '#9f588a', 4);
+        }
       }
     }
     ctx.restore();
@@ -410,8 +440,7 @@ export function renderer(canvas, invalidate) {
       }
       painted = run.area;
     }
-    const cx = Math.max(0, Math.min(width - VIEW.width, run.player.x - VIEW.width / 2));
-    const cy = Math.max(0, Math.min(height - VIEW.height, run.player.y - VIEW.height * .39));
+    const { x: cx, y: cy } = cameraFor(run.player);
     const sy = canvas.height / VIEW.height;
     ctx.setTransform(logicalScale, 0, 0, sy, -cx * logicalScale, -cy * sy);
     ctx.drawImage(landscape,0,0);
@@ -442,6 +471,12 @@ export function renderer(canvas, invalidate) {
       else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
     }
     const p = run.player;
+    const traveling = Math.hypot(p.tx - p.x, p.ty - p.y) > 3;
+    if (traveling && !moving) {
+      ctx.lineWidth = 2;
+      ellipse(ctx, p.tx, p.ty, 15, 7, '#fff7da72', '#93669b');
+    }
+    moving ||= traveling;
     drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
     if (spritesReady) {
       const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
