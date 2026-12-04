@@ -1,10 +1,10 @@
-import { FIELD, question, toys, trials, upgrades, worlds } from './worlds.js?v=2';
+import { question, spells, toys, trials, upgrades, worlds } from './worlds.js?v=3';
 import {
-  applyUpgrade, BURST_CHARGE, canUpgrade, emptyEffects, newRun, nextWave, releaseBurst, revive, rewardId,
-  setTarget, stopMoving, tick, upgradeCost,
-} from './engine.js?v=2';
-import { drawToy, renderer } from './art.js?v=2';
-import { persist, readProfile } from './save.js?v=2';
+  applyUpgrade, BURST_CHARGE, STUDY_CHARGE, canUpgrade, emptyEffects, learnReward, newRun, nextWave,
+  releaseBurst, revive, rewardId, steer, stopMoving, tick, upgradeCost, xpGoal,
+} from './engine.js?v=3';
+import { drawToy, renderer } from './art.js?v=3';
+import { persist, readProfile } from './save.js?v=3';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -17,6 +17,7 @@ let fx = emptyEffects();
 let mode = 'title';
 let activeQuiz = null;
 let pointer = null;
+let stickX = 0, stickY = 0;
 let audio = null;
 let audioAt = 0;
 let lastFrame = 0;
@@ -27,6 +28,7 @@ let saveAvailable = true;
 let needsDraw = true;
 const down = new Set();
 const canvas = $('field');
+const joystick = $('joystick');
 const dialog = $('dialog');
 const panel = $('panel');
 const painter = renderer(canvas, () => { needsDraw = true; });
@@ -70,6 +72,14 @@ function readout() {
   $('hp').value = run.hp;
   $('hp-label').textContent = Math.ceil(run.hp);
   $('coins').textContent = run.coins;
+  const goal = xpGoal(run.level);
+  $('level').textContent = 'Lv ' + run.level;
+  $('xp').max = goal || 1;
+  $('xp').value = goal ? run.xp : 1;
+  const studyReady = run.study >= STUDY_CHARGE;
+  $('study').disabled = mode !== 'play' || !studyReady;
+  $('study').classList.toggle('ready', studyReady);
+  $('study-charge').textContent = run.blessing > 0 ? 'パワーアップ中！' : studyReady ? 'こたえて はつどう' : run.study + ' / ' + STUDY_CHARGE;
   const charged = run.charge >= BURST_CHARGE;
   $('burst').disabled = mode !== 'play' || !charged;
   $('burst').classList.toggle('ready', charged);
@@ -83,11 +93,18 @@ function readout() {
     button.setAttribute('aria-label', item.name + '。' + (run[key] >= item.max ? 'さいきょう' : 'コイン ' + upgradeCost(run, key)));
   }
 }
-function stopInput() {
-  if (pointer !== null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+function clearStick() {
+  const previous = pointer;
   pointer = null;
-  down.clear();
+  stickX = stickY = 0;
+  joystick.style.setProperty('--stick-x', '0px');
+  joystick.style.setProperty('--stick-y', '0px');
+  if (previous !== null && joystick.hasPointerCapture(previous)) joystick.releasePointerCapture(previous);
   if (run) stopMoving(run);
+}
+function stopInput() {
+  clearStick();
+  down.clear();
 }
 function toast(message, seconds = 3) {
   $('banner').textContent = message;
@@ -96,7 +113,7 @@ function toast(message, seconds = 3) {
 function redraw() {
   if (!run || $('battle').hidden) return;
   painter.resize();
-  painter.draw(run, fx, halfMotion());
+  painter.draw(run, fx, halfMotion(), down.size > 0 || Math.hypot(stickX, stickY) > .1);
   needsDraw = false;
 }
 function setBattle(view) {
@@ -149,7 +166,7 @@ function returnToRun() {
   else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
   else {
     resume();
-    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('ゆびで おすと、もちおうが うごくよ', 7);
+    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('ひだりの スティックで うごこう！', 7);
   }
 }
 function startRun(area, trial = null) {
@@ -266,10 +283,16 @@ function showLoss() {
   on('loss-title', home);
 }
 function ask(key) {
-  if (key === 'continue' ? mode !== 'lost' : mode !== 'play' || !canUpgrade(run, key)) return;
-  const quiz = question(key, profile.settings, run.area);
+  const allowed = key === 'continue' ? mode === 'lost'
+    : mode === 'play' && (key === 'study' ? run.study >= STUDY_CHARGE : canUpgrade(run, key));
+  if (!allowed) return;
+  const kanjiEvery = profile.settings.kanji ? 100 / profile.settings.kanji : 0;
+  const kind = key === 'study' ? (kanjiEvery && run.studyCount % kanjiEvery === 1 ? 'rush-kanji' : 'rush-math') : key;
+  const quiz = question(kind, profile.settings, run.area);
   activeQuiz = { key, quiz };
-  openPanel('quiz', heading(key === 'continue' ? 'おしろを げんきに' : upgrades[key].name,
+  const reward = key === 'continue' ? 'おしろを げんきに' : key === 'study' ? 'まほうラッシュ！'
+    : key === 'power' ? spells[run.power + 1] : upgrades[key].name;
+  openPanel('quiz', heading(reward,
     quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね') +
     '<p class="question">' + quiz.label + '</p><div class="answers">' +
     quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
@@ -295,14 +318,16 @@ function answer(choice, text, quiz) {
   }
   const { key } = activeQuiz;
   activeQuiz = null;
-  const success = key === 'continue' ? revive(run) : applyUpgrade(run, key);
+  const success = key === 'continue' ? revive(run) : key === 'study' ? learnReward(run, fx, true) : applyUpgrade(run, key);
   if (success) {
+    if (key !== 'study' && key !== 'continue') learnReward(run, fx);
     profile.correct++;
     save();
     chirp([523, 659, 880]);
   }
   resume();
-  if (success) toast(key === 'continue' ? 'おしろ ふっかつ！' : upgrades[key].name + 'が つよくなった！');
+  if (success) toast(key === 'continue' ? 'おしろ ふっかつ！' : key === 'study'
+    ? 'ラッシュ はつどう！ コイン・バーストもゲット！' : (key === 'power' ? spells[run.power] : upgrades[key].name) + ' ＋ ラッシュ！');
 }
 function acceptReward() {
   const id = rewardId(run);
@@ -348,33 +373,31 @@ function showReward(animate = true) {
     home();
   });
 }
-function point(event) {
-  const bounds = canvas.getBoundingClientRect();
-  const scale = Math.min(bounds.width / FIELD.width, bounds.height / FIELD.height);
-  const x = (event.clientX - bounds.left - (bounds.width - scale * FIELD.width) / 2) / scale;
-  const y = (event.clientY - bounds.top - (bounds.height - scale * FIELD.height) / 2) / scale;
-  return { x, y };
+function readStick(event) {
+  const bounds = joystick.getBoundingClientRect();
+  const span = bounds.width * .32;
+  const x = (event.clientX - bounds.left - bounds.width / 2) / span;
+  const y = (event.clientY - bounds.top - bounds.height / 2) / span;
+  const distance = Math.hypot(x, y);
+  const strength = Math.min(1, Math.max(0, (distance - .14) / .86));
+  stickX = distance ? x / distance * strength : 0;
+  stickY = distance ? y / distance * strength : 0;
+  joystick.style.setProperty('--stick-x', (stickX * span) + 'px');
+  joystick.style.setProperty('--stick-y', (stickY * span) + 'px');
 }
-canvas.addEventListener('pointerdown', event => {
+joystick.addEventListener('pointerdown', event => {
   if (mode !== 'play' || pointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
-  const hit = point(event);
-  if (hit.x < 0 || hit.x > FIELD.width || hit.y < 0 || hit.y > FIELD.height) return;
   pointer = event.pointerId;
-  canvas.setPointerCapture(pointer);
-  setTarget(run, hit.x, hit.y);
+  joystick.setPointerCapture(pointer);
+  readStick(event);
   audioReady();
 });
-canvas.addEventListener('pointermove', event => {
-  if (mode !== 'play' || event.pointerId !== pointer) return;
-  const hit = point(event);
-  setTarget(run, hit.x, hit.y);
+joystick.addEventListener('pointermove', event => {
+  if (mode === 'play' && event.pointerId === pointer) readStick(event);
 });
-canvas.addEventListener('pointerup', event => {
-  if (pointer === event.pointerId) pointer = null;
-});
-for (const name of ['pointercancel','lostpointercapture']) {
-  canvas.addEventListener(name, event => {
-    if (pointer === event.pointerId) stopInput();
+for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+  joystick.addEventListener(name, event => {
+    if (event.pointerId === pointer) clearStick();
   });
 }
 const direction = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
@@ -389,7 +412,7 @@ window.addEventListener('keyup', event => {
   if (down.delete(event.key) && !down.size) stopMoving(run);
 });
 window.addEventListener('blur', () => {
-  if (down.size) stopInput();
+  if (down.size || pointer !== null) stopInput();
 });
 function suspend() {
   stopInput();
@@ -411,9 +434,9 @@ on('title-book', () => showBook('title'));
 on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
+on('study', () => ask('study'));
 on('burst', () => {
   if (mode !== 'play' || !releaseBurst(run, fx)) return;
-  stopInput();
   readout();
   save();
   chirp([247, 392, 587, 880], .063);
@@ -425,18 +448,19 @@ function frame(now) {
   const dt = lastFrame ? Math.min(.075, (now - lastFrame) / 1000) : 0;
   lastFrame = now;
   if (run && mode === 'play') {
-    if (down.size) {
-      let x = 0, y = 0;
-      for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
-      setTarget(run, run.player.x + x * 100, run.player.y + y * 100);
-    }
-    const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge };
+    let x = stickX, y = stickY;
+    for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
+    const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
+      level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0 };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
+      steer(run, x, y, 1 / 60);
       tick(run, fx, 1 / 60);
       lag -= 1 / 60;
     }
-    if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge) readout();
+    if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge ||
+        before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
+    if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
     if (run.area === 0 && run.wave === 0 && run.trial === null && !run.power && before.coins < 5 && run.coins >= 5) {
       toast('コインが たまった！ まほうを つよくしよう', 5);
     }
@@ -452,7 +476,7 @@ function frame(now) {
     else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();
   }
   if (needsDraw && run && !$('battle').hidden) {
-    painter.draw(run, fx, halfMotion());
+    painter.draw(run, fx, halfMotion(), down.size > 0 || Math.hypot(stickX, stickY) > .1);
     needsDraw = false;
   }
   requestAnimationFrame(frame);

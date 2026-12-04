@@ -103,3 +103,13 @@ h2{font-size:clamp(23px,4.4vw,36px);line-height:1.2}
 .chain{left:10px;top:10px;border-radius:20px;padding:6px 10px;font-size:13px;pointer-events:none}
 
 .banner:not(:empty) ~ .chain{top:55px}
+
+.joystick{position:absolute;z-index:2;left:12px;bottom:13px;width:clamp(87px,17vw,120px);aspect-ratio:1;display:grid;place-items:center;border-radius:50%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.joystick:active{cursor:grabbing}
+.joystick-base{position:absolute;inset:0;border-radius:50%;border:2px solid #ffe8c6eb;background:radial-gradient(circle,#5d477653 0 34%,#5d477680 35% 52%,#65486ebd 53% 100%);box-shadow:0 4px 13px #24152b66,inset 0 0 0 4px #ab769b85;pointer-events:none}
+.joystick-base i{position:absolute;left:29%;top:29%;width:42%;height:42%;border-radius:50%;background:radial-gradient(circle at 33% 25%,#fff8e8,#efb986 74%);border:2px solid #fff3d8;box-shadow:0 3px 7px #38253e9a;transform:translate(var(--stick-x,0px),var(--stick-y,0px))}
+.study{bottom:62px}
+.study.ready{background:#37635d;border-color:#c7f2c8;box-shadow:0 0 0 2px #426f66,0 0 14px #b1edc89e}
+.level-pill{display:inline-grid;grid-template-columns:auto minmax(18px,32px);align-items:center;gap:4px;width:max-content;font-size:12px;padding:1px 5px;border:1px solid #dec0b4;border-radius:9px;background:#f9e6cc}
+.level-pill meter{height:10px;min-width:18px}
+@media(max-height:460px) and (orientation:landscape){.joystick{width:83px;left:8px;bottom:8px}}

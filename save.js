@@ -1,5 +1,5 @@
-import { BURST_CHARGE } from './engine.js?v=2';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=2';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=3';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=3';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -13,30 +13,34 @@ const validItems = (items, check) => Array.isArray(items) && items.length < 400 
 const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
 function upgradeArena(run) {
-  if (run.arena === 2) return run;
-  const scalePoint = point => { point.x *= 1.3; point.y *= 1.3; };
+  if (run.arena === 3) return run;
+  const v2 = run.arena === 2;
+  const scaleX = FIELD.width / (v2 ? 780 : 600), scaleY = FIELD.height / (v2 ? 845 : 650);
+  const scalePoint = point => { point.x *= scaleX; point.y *= scaleY; };
   scalePoint(run.player);
-  run.player.tx *= 1.3;
-  run.player.ty *= 1.3;
-  for (const enemy of run.enemies) {
-    scalePoint(enemy);
-    enemy.radius *= 1.16;
-    enemy.speed *= 1.2;
-  }
+  run.player.tx *= scaleX;
+  run.player.ty *= scaleY;
+  for (const enemy of run.enemies) scalePoint(enemy);
   for (const coin of run.drops) scalePoint(coin);
   const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
   return Object.assign(run, {
-    arena: 2, charge: 0, chain: 0, chainUntil: 0,
-    bossSpawned: run.wave === 2 && run.spawned > Math.floor(oldTotal * .70),
+    arena: 3, charge: run.charge ?? 0, chain: 0, chainUntil: 0,
+    bossSpawned: v2 ? run.bossSpawned : run.wave === 2 && run.spawned > Math.floor(oldTotal * .70),
+    level: Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: 0,
+    study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
   });
 }
+
 function validRun(run) {
   if (!run || !validInt(run.area, 0, worlds.length - 1) || !validInt(run.wave, 0, 2) ||
       (run.trial !== null && !validInt(run.trial, 0, trials.length - 1))) return false;
-  const supportedArena = run.arena === undefined || (run.arena === 2 &&
+  const supportedArena = run.arena === undefined || ([2, 3].includes(run.arena) &&
     validInt(run.charge, 0, BURST_CHARGE) && validInt(run.chain, 0, 1000000) &&
     validNumber(run.chainUntil, 0, 86410) && typeof run.bossSpawned === 'boolean');
-  return supportedArena && waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
+  const supportedLevel = run.arena !== 3 || (validInt(run.level, 1, MAX_LEVEL) && validInt(run.xp, 0, 1000) &&
+    validInt(run.study, 0, STUDY_CHARGE) && validInt(run.studyCount, 0, 100000) &&
+    validNumber(run.blessing, 0, 30) && validNumber(run.spellAt, 0, 86410));
+  return supportedArena && supportedLevel && waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
     validPoint({ x: run.player.tx, y: run.player.ty }) &&
     Object.entries(upgrades).every(([key, item]) => validInt(run[key], 0, item.max)) &&
     validNumber(run.maxHp, 1, 220) && validNumber(run.hp, 0, run.maxHp) &&

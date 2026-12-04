@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="2">
+<meta name="game-revision" content="3">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=2">
+<link rel="stylesheet" href="./style.css?v=3">
 </head>
 <body>
 <main id="game-shell">
@@ -27,13 +27,15 @@
   </div>
   <div id="battle" hidden>
     <div class="arena">
-      <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。ゆびで おすか、やじるしキーで もちおうを うごかす"></canvas>
+      <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。スティックか、やじるしキーで もちおうを うごかす"></canvas>
+      <div id="joystick" class="joystick" role="group" aria-label="いどう スティック。キーボードは やじるしキー"><span class="joystick-base" aria-hidden="true"><i></i></span></div>
+      <button type="button" id="study" class="burst study"><span aria-hidden="true">✧</span><span>まほうラッシュ</span><span id="study-charge">こたえて はつどう</span></button>
       <div id="banner" class="banner" aria-live="polite"></div>
       <button type="button" id="burst" class="burst" disabled><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">0 / 12</span></button>
       <span id="chain" class="chain" hidden></span>
     </div>
     <header class="hud">
-      <div class="place"><span id="world-name"></span><strong id="wave"></strong></div>
+      <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><meter id="xp" min="0" max="14" value="0" aria-label="けいけんち"></meter></span></div>
       <div class="heart-status"><span aria-hidden="true" class="heart">♥</span><meter id="hp" min="0" max="100" value="100" aria-label="おしろの げんき"></meter><strong id="hp-label"></strong></div>
       <div class="money"><i class="coin" aria-hidden="true"></i><strong id="coins">0</strong></div>
     </header>
@@ -51,6 +53,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=2"></script>
+<script type="module" src="./game.js?v=3"></script>
 </body>
 </html>

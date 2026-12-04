@@ -1,5 +1,5 @@
-import { FIELD, worlds } from './worlds.js?v=2';
-import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=2';
+import { FIELD, VIEW, worlds } from './worlds.js?v=3';
+import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=3';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -286,6 +286,11 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
   }
   const squash = soft ? 0 : Math.sin(time * 10 + enemy.id) * .06 + Math.max(0, enemy.hit) * .93;
   blit(ctx, atlas, type, x, y, size, soft ? 0 : Math.sin(time * 8 + enemy.id) * 2, squash);
+  if (enemy.elite) {
+    ctx.lineWidth = 3;
+    ellipse(ctx, x, y + size * .14, size * .43, size * .15, null, '#fff4a5');
+    star(ctx, x, y - size * .70, 9, '#ffe69c', plum, 4);
+  }
   if (type === 'twin') {
     for (const side of [-1, 1]) ellipse(ctx, x + side * radius * .65, y + 3, 5, 5, '#ffdb95', plum);
   }
@@ -314,7 +319,7 @@ function drawBurst(ctx, effects, run, soft) {
     ctx.save();
     ctx.globalAlpha = Math.min(1, ring.life * 3);
     ctx.lineWidth = soft ? 3 : 7;
-    ellipse(ctx, ring.x, ring.y, r, r, '#eca2e12c', '#ffe2a6');
+    ellipse(ctx, ring.x, ring.y, r, r, '#eca2e127', ring.color || '#ffe2a6');
     if (!soft) {
       for (let i = 0; i < 12; i++) {
         const a = i * TWO_PI / 12 + progress * .4;
@@ -325,6 +330,39 @@ function drawBurst(ctx, effects, run, soft) {
   }
 }
 
+function drawShot(ctx, shot, soft) {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, shot.life * 7);
+  const { x, y, tx, ty, color, style } = shot;
+  if (style === 'bolt' && !soft) {
+    const points = [[x,y]];
+    for (let i = 1; i < 6; i++) {
+      const offset = (i % 2 ? 1 : -1) * 8;
+      points.push([x + (tx - x) * i / 6 + offset, y + (ty - y) * i / 6 - offset]);
+    }
+    points.push([tx,ty]);
+    stroke(ctx, points, '#685aa5', 7);
+    stroke(ctx, points, color, 3.5);
+  } else {
+    stroke(ctx, [[x,y],[tx,ty]], style === 'leaf' ? '#65ad9d' : '#b478a7', soft ? 3 : 5.5);
+    stroke(ctx, [[x,y],[tx,ty]], color, soft ? 1.6 : 3);
+  }
+  if (style === 'leaf') ellipse(ctx, tx, ty, 7, 3.5, color, '#548b7f');
+  else if (style === 'ward') { ctx.lineWidth = 2.5; ellipse(ctx, tx, ty, 12, 12, null, color); }
+  else star(ctx, tx, ty, soft ? 5 : style === 'bolt' ? 10 : 7, color, null, style === 'bolt' ? 4 : 5);
+  ctx.restore();
+}
+function drawOrbit(ctx, player, elapsed, power, blessed, soft) {
+  if (power < 2 && !blessed) return;
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < (blessed ? 3 : 2); i++) {
+    const a = (soft ? .35 : elapsed * 2.8) + i * TWO_PI / (blessed ? 3 : 2);
+    star(ctx, player.x + Math.cos(a) * 62, player.y + Math.sin(a) * 48 - 19, blessed ? 11 : 7,
+      blessed ? '#ffe6a2' : '#b4eede', '#6c467b', 5);
+  }
+  ctx.restore();
+}
 export function renderer(canvas, invalidate) {
   const ctx = canvas.getContext('2d');
   const landscape = document.createElement('canvas');
@@ -350,29 +388,32 @@ export function renderer(canvas, invalidate) {
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
-    const display = Math.min(rect.width / width, rect.height / height);
+    const display = Math.min(rect.width / VIEW.width, rect.height / VIEW.height);
     const scale = Math.min(2.25, display * (window.devicePixelRatio || 1));
-    const resolution = Math.max(1, Math.round(width * scale));
+    const resolution = Math.max(1, Math.round(VIEW.width * scale));
     if (canvas.width !== resolution) {
       canvas.width = resolution;
-      canvas.height = Math.round(resolution * height / width);
+      canvas.height = Math.round(resolution * VIEW.height / VIEW.width);
     }
-    logicalScale = canvas.width / width;
+    logicalScale = canvas.width / VIEW.width;
   };
-  function draw(run, effects, soft) {
+  function draw(run, effects, soft, moving = false) {
     if (!run) return;
     if (painted !== run.area) {
       const land = landscape.getContext('2d');
       if (gardenReady) illustratedScenery(land, run.area, garden);
       else {
         land.save();
-        land.scale(1.3, 1.3);
+        land.scale(width / 600, height / 650);
         scenery(land, run.area);
         land.restore();
       }
       painted = run.area;
     }
-    ctx.setTransform(logicalScale, 0, 0, canvas.height / height, 0, 0);
+    const cx = Math.max(0, Math.min(width - VIEW.width, run.player.x - VIEW.width / 2));
+    const cy = Math.max(0, Math.min(height - VIEW.height, run.player.y - VIEW.height * .39));
+    const sy = canvas.height / VIEW.height;
+    ctx.setTransform(logicalScale, 0, 0, sy, -cx * logicalScale, -cy * sy);
     ctx.drawImage(landscape,0,0);
     if (keep.complete && keep.naturalWidth > 0) {
       const foot = height - 28, h = 228, w = keep.naturalWidth * h / keep.naturalHeight;
@@ -384,7 +425,7 @@ export function renderer(canvas, invalidate) {
       }
     } else {
       ctx.save();
-      ctx.scale(1.3, 1.3);
+      ctx.scale(width / 600, height / 650);
       castle(ctx,run.area,effects.impact > 0);
       ctx.restore();
     }
@@ -400,21 +441,22 @@ export function renderer(canvas, invalidate) {
       if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,87);
       else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
     }
-    const p = run.player, moving = Math.hypot(p.tx - p.x, p.ty - p.y) > 8;
-    if (moving) {
-      ctx.lineWidth = 2;
-      ellipse(ctx,p.tx,p.ty,12,5,'#fff5d666','#794d86aa');
-    }
+    const p = run.player;
+    drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
     if (spritesReady) {
       const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
       blit(ctx,atlas,'hero',p.x,p.y,112,phase);
     } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
-    for (const shot of effects.beams) {
+    for (const shot of effects.beams) drawShot(ctx, shot, soft);
+    if (FIELD.gate.y > cy + VIEW.height - 86) {
       ctx.save();
-      ctx.globalAlpha = Math.min(1, shot.life * 7);
-      stroke(ctx,[[shot.x,shot.y],[shot.tx,shot.ty]],'#b478a7',soft ? 3 : 5.5);
-      stroke(ctx,[[shot.x,shot.y],[shot.tx,shot.ty]],shot.color,soft ? 1.5 : 3.5);
-      star(ctx,shot.tx,shot.ty,soft ? 5 : 8,shot.color,null,4);
+      const x = FIELD.gate.x, y = cy + VIEW.height - 65;
+      ctx.lineWidth = 2;
+      box(ctx, x - 55, y - 20, 110, 35, 14, '#fff5dfd9', '#a47681');
+      ctx.font = '800 19px system-ui';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = plum;
+      ctx.fillText('↓ おしろ', x, y + 3);
       ctx.restore();
     }
     for (const label of effects.labels) {

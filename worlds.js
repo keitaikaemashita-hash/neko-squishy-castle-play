@@ -1,4 +1,6 @@
-export const FIELD = { width: 780, height: 845, gate: { x: 390, y: 717.6 } };
+export const VIEW = { width: 780, height: 845 };
+export const FIELD = { width: 1040, height: 1127, gate: { x: 520, y: 957 } };
+export const spells = ['ほしの たま', 'ほしの シャワー', 'まわる おほしさま', 'つながる かみなり', 'ほしの あらし', 'にじいろ バースト'];
 export const upgrades = {
   power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, base: 5, step: 10 },
   friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, base: 12, step: 19 },
@@ -49,7 +51,7 @@ export function shuffle(items, rng) {
 }
 export function question(kind, settings, area, rng = Math.random) {
   const int = (min, max) => min + Math.floor(rng() * (max - min + 1));
-  if ((kind === 'friend' || kind === 'castle') && rng() < settings.kanji / 100) {
+  if (kind === 'rush-kanji' || ((kind === 'friend' || kind === 'castle') && rng() < settings.kanji / 100)) {
     const [label, correct, ...wrong] = kanji[int(0, kanji.length - 1)];
     return { label, correct, options: shuffle([correct, ...wrong], rng), kind: 'kanji' };
   }
