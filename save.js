@@ -1,5 +1,5 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=4';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=4';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=5';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=5';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -8,39 +8,45 @@ export const createProfile = () => ({
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const validInt = (value, min, max) => Number.isInteger(value) && validNumber(value, min, max);
-const validPoint = ({ x, y } = {}) => validNumber(x, -50, FIELD.width + 50) && validNumber(y, -50, FIELD.height + 50);
+const validPoint = point => !!point && validNumber(point.x, -50, FIELD.width + 50) && validNumber(point.y, -50, FIELD.height + 50);
 const validItems = (items, check) => Array.isArray(items) && items.length < 400 && items.every(item => item && check(item));
 const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
 function upgradeArena(run) {
-  if (run.arena === 3) return run;
-  const v2 = run.arena === 2;
-  const scaleX = FIELD.width / (v2 ? 780 : 600), scaleY = FIELD.height / (v2 ? 845 : 650);
-  const scalePoint = point => { point.x *= scaleX; point.y *= scaleY; };
-  scalePoint(run.player);
-  run.player.tx *= scaleX;
-  run.player.ty *= scaleY;
-  for (const enemy of run.enemies) scalePoint(enemy);
-  for (const coin of run.drops) scalePoint(coin);
+  if (run.arena === 4) return run;
+  const dims = run.arena === 3 ? [1040,1127,520,957] : run.arena === 2 ? [780,845,390,718] : [600,650,300,552];
+  const [w, h, x0, y0] = dims;
+  // Preserve the army and wave; place the old battlefield on the north side of the new fort.
+  const x = value => FIELD.gate.x + (value - x0) * FIELD.width / w * .79;
+  const y = value => Math.max(36, Math.min(FIELD.height - 36, FIELD.gate.y + (value - y0) * (FIELD.gate.y - 44) / h));
+  const convert = point => { point.x = x(point.x); point.y = y(point.y); };
+  convert(run.player);
+  run.player.tx = x(run.player.tx);
+  run.player.ty = y(run.player.ty);
+  for (const enemy of run.enemies) convert(enemy);
+  for (const coin of run.drops) { convert(coin); coin.age = Math.min(22, coin.age); }
   const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
   return Object.assign(run, {
-    arena: 3, charge: run.charge ?? 0, chain: 0, chainUntil: 0,
-    bossSpawned: v2 ? run.bossSpawned : run.wave === 2 && run.spawned > Math.floor(oldTotal * .70),
-    level: Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: 0,
-    study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
+    arena: 4, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
+    bossSpawned: run.bossSpawned ?? (run.wave === 2 && run.spawned > Math.floor(oldTotal * .70)),
+    level: run.level ?? Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: run.xp ?? 0,
+    study: run.study ?? STUDY_CHARGE, studyCount: run.studyCount ?? 0, blessing: run.blessing ?? 0, spellAt: run.spellAt ?? 0,
+    cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0,
   });
 }
 
 function validRun(run) {
   if (!run || !validInt(run.area, 0, worlds.length - 1) || !validInt(run.wave, 0, 2) ||
       (run.trial !== null && !validInt(run.trial, 0, trials.length - 1))) return false;
-  const supportedArena = run.arena === undefined || ([2, 3].includes(run.arena) &&
+  const supportedArena = run.arena === undefined || ([2, 3, 4].includes(run.arena) &&
     validInt(run.charge, 0, BURST_CHARGE) && validInt(run.chain, 0, 1000000) &&
     validNumber(run.chainUntil, 0, 86410) && typeof run.bossSpawned === 'boolean');
-  const supportedLevel = run.arena !== 3 || (validInt(run.level, 1, MAX_LEVEL) && validInt(run.xp, 0, 1000) &&
+  const supportedLevel = ![3, 4].includes(run.arena) || (validInt(run.level, 1, MAX_LEVEL) && validInt(run.xp, 0, 1000) &&
     validInt(run.study, 0, STUDY_CHARGE) && validInt(run.studyCount, 0, 100000) &&
     validNumber(run.blessing, 0, 30) && validNumber(run.spellAt, 0, 86410));
-  return supportedArena && supportedLevel && waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
+  const supportedCargo = run.arena !== 4 || ['cargo','deposited','deposits','pickups','bursts']
+    .every(key => validInt(run[key], 0, 1000000)) && validNumber(run.depositAt, 0, 86410);
+  return supportedArena && supportedLevel && supportedCargo && waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
     validPoint({ x: run.player.tx, y: run.player.ty }) &&
     Object.entries(upgrades).every(([key, item]) => validInt(run[key], 0, item.max)) &&
     validNumber(run.maxHp, 1, 220) && validNumber(run.hp, 0, run.maxHp) &&

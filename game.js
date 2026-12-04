@@ -1,10 +1,10 @@
-import { cameraFor, question, spells, toys, trials, upgrades, VIEW, worlds } from './worlds.js?v=4';
+import { cameraFor, question, spells, toys, trials, upgrades, FIELD, VIEW, worlds } from './worlds.js?v=5';
 import {
   applyUpgrade, BURST_CHARGE, STUDY_CHARGE, canUpgrade, emptyEffects, learnReward, newRun, nextWave,
-  releaseBurst, revive, rewardId, setTarget, steer, stopMoving, tick, upgradeCost, xpGoal,
-} from './engine.js?v=4';
-import { drawToy, renderer } from './art.js?v=4';
-import { persist, readProfile } from './save.js?v=4';
+  FORT_THRESHOLDS, fortRank, inCastle, revive, rewardId, setTarget, steer, stopMoving, tally, tick, upgradeCost, xpGoal,
+} from './engine.js?v=5';
+import { drawToy, renderer } from './art.js?v=5';
+import { persist, readProfile } from './save.js?v=5';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -29,7 +29,7 @@ const down = new Set();
 const canvas = $('field');
 const dialog = $('dialog');
 const panel = $('panel');
-const painter = renderer(canvas, () => { needsDraw = true; });
+const painter = renderer(canvas, () => { needsDraw = true; }, $('minimap'));
 const mediaMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const upgradeButtons = [...document.querySelectorAll('[data-upgrade]')];
 
@@ -70,6 +70,17 @@ function readout() {
   $('hp').value = run.hp;
   $('hp-label').textContent = Math.ceil(run.hp);
   $('coins').textContent = run.coins;
+  $('cargo').textContent = run.cargo;
+  $('cargo').closest('.wallet').classList.toggle('carrying', run.cargo > 0);
+  const goalFort = FORT_THRESHOLDS[fortRank(run.deposited)];
+  const countdown = !goalFort ? '' : ' まもりねこ まで あと ' + (goalFort - run.deposited) + ' コイン';
+  const waveDone = run.spawned >= tally(run) && !run.enemies.length;
+  const home = inCastle(run.player);
+  const returnButton = $('castle-home');
+  returnButton.classList.toggle('loaded', run.cargo > 0 || waveDone);
+  returnButton.textContent = waveDone ? '⌂ おしろへ！' : run.cargo > 0 ? '⌂ ' + run.cargo + ' まい いれる' : '⌂ おしろへ';
+  returnButton.setAttribute('aria-label', returnButton.textContent + countdown);
+  returnButton.title = countdown.trim();
   const goal = xpGoal(run.level);
   $('level').textContent = 'Lv ' + run.level;
   $('xp').max = goal || 1;
@@ -78,16 +89,16 @@ function readout() {
   $('study').disabled = mode !== 'play' || !studyReady;
   $('study').classList.toggle('ready', studyReady);
   $('study-charge').textContent = run.blessing > 0 ? 'パワーアップ中！' : studyReady ? 'こたえて はつどう' : run.study + ' / ' + STUDY_CHARGE;
-  const charged = run.charge >= BURST_CHARGE;
-  $('burst').disabled = mode !== 'play' || !charged;
-  $('burst').classList.toggle('ready', charged);
-  $('burst-charge').textContent = charged ? 'いまだ！' : run.charge + ' / ' + BURST_CHARGE;
+  const bursting = fx.rings.some(ring => ring.style === 'burst');
+  $('burst').classList.toggle('ready', bursting);
+  $('burst-meter').value = bursting ? BURST_CHARGE : run.charge;
+  $('burst-charge').textContent = bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE;
   $('chain').hidden = run.chain < 2;
   $('chain').textContent = run.chain + ' れんさ';
   for (const button of upgradeButtons) {
     const key = button.dataset.upgrade, item = upgrades[key];
     button.disabled = mode !== 'play' || !canUpgrade(run, key);
-    button.querySelector('small').textContent = run[key] >= item.max ? 'さいきょう' : '◉ ' + upgradeCost(run, key);
+    button.querySelector('small').textContent = run[key] >= item.max ? 'さいきょう' : !home ? 'おしろで' : '◉ ' + upgradeCost(run, key);
     button.setAttribute('aria-label', item.name + '。' + (run[key] >= item.max ? 'さいきょう' : 'コイン ' + upgradeCost(run, key)));
   }
 }
@@ -161,7 +172,7 @@ function returnToRun() {
   else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
   else {
     resume();
-    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('うごきたい ばしょを タップ！', 7);
+    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('タップで いどう。ひろった コインは おしろへ！', 7);
   }
 }
 function startRun(area, trial = null) {
@@ -273,8 +284,9 @@ function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
 function showLoss() {
   save();
   openPanel('lost', heading('おしろが ピンチ！', 'もちおうと、おしろを げんきに しよう。') +
-    button('continue', 'もういちど まもる', true) + button('loss-title', 'タイトル'));
+    button('continue', 'こたえて おしろを ふっかつ', true) + button('retry-area', 'さいしょから やりなおす') + button('loss-title', 'タイトル'));
   on('continue', () => ask('continue'));
+  on('retry-area', () => startRun(run.area, run.trial));
   on('loss-title', home);
 }
 function ask(key) {
@@ -328,11 +340,11 @@ function answer(choice, text, quiz) {
 function showUpgrade(key, previous) {
   const name = key === 'study' ? 'まほうラッシュ' : key === 'power' ? spells[run.power] : upgrades[key].name;
   const symbol = {study:'✧', power:'✦', friend:'♧', castle:'♥'}[key];
-  const benefits = [key === 'study' ? 'まほうラッシュ 14びょう' : 'まほうラッシュ 8びょう'];
+  const benefits = [key === 'study' ? 'まほうラッシュ 16びょう' : 'まほうラッシュ 8びょう'];
   if (run.level > previous.level) benefits.push('Lv ' + previous.level + ' → ' + run.level);
   if (run.coins > previous.coins) benefits.push('コイン ＋' + (run.coins - previous.coins));
   if (run.hp > previous.hp) benefits.push('おしろ ＋' + (run.hp - previous.hp));
-  if (key === 'study') benefits.push('バースト まんたん');
+  if (key === 'study') benefits.push('もどると バースト！');
   const confetti = [[-53,-34],[-50,29],[-28,-52],[-31,52],[54,-23],[52,27],[22,-55],[27,49]]
     .map(([x,y], i) => '<i style="--dx:' + x + 'px;--dy:' + y + 'px;--angle:' + (i * 57) + 'deg"></i>').join('');
   openPanel('reveal', '<div class="reveal' + (halfMotion() ? ' reveal-soft' : '') + '" data-reward="' + key + '">' +
@@ -454,11 +466,12 @@ on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
 on('study', () => ask('study'));
-on('burst', () => {
-  if (mode !== 'play' || !releaseBurst(run, fx)) return;
-  readout();
-  save();
-  chirp([165, 247, 392, 659, 988, 1319], .059);
+on('castle-home', () => {
+  if (mode !== 'play') return;
+  clearTap();
+  down.clear();
+  audioReady();
+  setTarget(run, FIELD.gate.x, FIELD.gate.y + 95);
 });
 for (const node of upgradeButtons) node.onclick = () => ask(node.dataset.upgrade);
 new ResizeObserver(redraw).observe(canvas);
@@ -470,7 +483,9 @@ function frame(now) {
     let x = 0, y = 0;
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
-      level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0 };
+      level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits,
+      pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
+      cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       if (down.size) steer(run, x, y, 1 / 60);
@@ -478,15 +493,21 @@ function frame(now) {
       lag -= 1 / 60;
     }
     if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge ||
-        before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
+        before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
+        before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
+        before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
-    if (run.area === 0 && run.wave === 0 && run.trial === null && !run.power && before.coins < 5 && run.coins >= 5) {
-      toast('コインが たまった！ まほうを つよくしよう', 5);
-    }
-    if (run.elapsed > audioAt && (before.kills !== run.kills || before.coins !== run.coins)) {
+    if (before.bursts !== run.bursts) chirp([165, 247, 392, 659, 988, 1319], .059);
+    if (before.deposits !== run.deposits) {
+      chirp([523, 659, 784, 1047], .040);
+      if (before.deposits === 0) toast('コインを いれた！ おしろで まほうを つよく できるよ', 4);
+    } else if (run.elapsed > audioAt && (before.kills !== run.kills || before.pickups !== run.pickups)) {
       const pitch = Math.min(8, run.chain);
-      chirp(before.coins !== run.coins ? [650 + pitch * 34, 880 + pitch * 46] : [330 + pitch * 37, 440 + pitch * 39], .028);
+      chirp(before.pickups !== run.pickups ? [730 + pitch * 34, 1010 + pitch * 46] : [330 + pitch * 37, 440 + pitch * 39], .028);
       audioAt = run.elapsed + .11;
+    }
+    if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
+      toast('てきを たおした！ おしろへ もどろう', 5);
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
     if (run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }

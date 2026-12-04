@@ -1,24 +1,28 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=4';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=5';
 
-const { width, gate } = FIELD;
+const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
-export const BURST_RADIUS = 210;
+export const BURST_RADIUS = 240;
+export const HOME_RADIUS = 150;
+export const FORT_THRESHOLDS = [20, 110, 315];
+export const inCastle = point => Math.hypot(point.x - gate.x, point.y - gate.y) <= HOME_RADIUS;
+export const fortRank = deposited => FORT_THRESHOLDS.filter(n => n <= deposited).length;
 export const STUDY_CHARGE = 8;
 export const MAX_LEVEL = 12;
 export const xpGoal = level => level >= MAX_LEVEL ? 0 : 9 + level * 5;
 const CHAIN_TIME = 3.4;
 const TYPES = {
-  jelly: { speed: 56, hp: 6, damage: 3, radius: 21, coins: 2 },
-  dash: { speed: 81, hp: 5, damage: 3, radius: 16, coins: 2 },
-  guard: { speed: 45, hp: 14, damage: 5, radius: 26, coins: 3 },
-  twin: { speed: 57, hp: 9, damage: 4, radius: 23, coins: 3 },
+  jelly: { speed: 69, hp: 10, damage: 3, radius: 21, coins: 2 },
+  dash: { speed: 104, hp: 8, damage: 3, radius: 16, coins: 2 },
+  guard: { speed: 58, hp: 25, damage: 6, radius: 26, coins: 3 },
+  twin: { speed: 72, hp: 16, damage: 4, radius: 23, coins: 3 },
   mini: { speed: 65, hp: 3, damage: 1, radius: 13, coins: 1 },
-  boss: { speed: 34, hp: 100, damage: 9, radius: 48, coins: 12 },
+  boss: { speed: 46, hp: 230, damage: 12, radius: 48, coins: 12 },
 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const position = () => ({ x: gate.x, y: 465, tx: gate.x, ty: 465 });
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], impact: 0 });
+const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], impact: 0 });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -33,11 +37,11 @@ function move(o, x, y, speed, dt) {
 }
 export function newRun(area, trial = null, seed = Date.now()) {
   const rule = trial === null ? null : trials[trial].rule;
-  const maxHp = rule === 'fragile' ? 65 : 100;
+  const maxHp = rule === 'fragile' ? 71 : 104;
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
-    arena: 3, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
+    arena: 4, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
@@ -62,7 +66,7 @@ export function upgradeCost(run, key) {
   return item.base + run[key] * item.step;
 }
 export function canUpgrade(run, key) {
-  return run.outcome === 'play' && run[key] < upgrades[key].max && run.coins >= upgradeCost(run, key);
+  return run.outcome === 'play' && run[key] < upgrades[key].max && inCastle(run.player) && run.coins >= upgradeCost(run, key);
 }
 export function applyUpgrade(run, key) {
   if (!canUpgrade(run, key)) return false;
@@ -79,7 +83,10 @@ export function revive(run) {
   run.hp = run.maxHp;
   run.player = position();
   for (const enemy of run.enemies) {
-    enemy.y = Math.min(enemy.y, 570);
+    const angle = Math.atan2(enemy.y - gate.y, enemy.x - gate.x);
+    const safe = Math.max(345, distance(enemy, gate));
+    enemy.x = clamp(gate.x + Math.cos(angle) * safe, 24, width - 24);
+    enemy.y = clamp(gate.y + Math.sin(angle) * safe, 36, height - 36);
     enemy.attackAt = run.waveTime + 4;
   }
   run.outcome = 'play';
@@ -88,19 +95,19 @@ export function revive(run) {
 }
 export function setTarget(run, x, y) {
   run.player.tx = clamp(x, 24, width - 24);
-  run.player.ty = clamp(y, 54, gate.y - 33);
+  run.player.ty = clamp(y, 36, height - 36);
 }
 export function stopMoving(run) {
   run.player.tx = run.player.x;
   run.player.ty = run.player.y;
 }
 export function tally(run) {
-  const opening = [240, 302, 342];
-  const trial = [323, 375, 450];
+  const opening = [264, 330, 374];
+  const trial = [350, 413, 475];
   return run.trial === null ? opening[run.wave] + run.area * 7 : trial[run.wave];
 }
 function isOpening(run, index) {
-  return run.area === 0 && run.trial === null && run.wave === 0 && index < 22;
+  return run.trial === null && run.wave === 0 && index < 22;
 }
 function chooseType(run, amount) {
   if (run.wave === 2 && !run.bossSpawned && run.spawned >= Math.floor(amount * .70)) return 'boss';
@@ -113,7 +120,7 @@ function spawn(run, type, x, y, elite = false) {
   const spec = TYPES[type];
   const boss = type === 'boss';
   if (boss) run.bossSpawned = true;
-  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * 1.35 + run.wave)) + (elite ? 26 : 0);
+  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? 40 : 0);
   run.enemies.push({
     id: ++run.serial, x, y, type, elite, hp, max: hp, radius: spec.radius * (elite ? 1.60 : 1.16),
     speed: spec.speed * (run.trial === 0 ? 1.16 : 1),
@@ -126,28 +133,56 @@ function waveSpawns(run) {
   if (run.spawned && !run.enemies.length) run.spawnAt = Math.min(run.spawnAt, run.waveTime + 1.15);
   if (run.waveTime < run.spawnAt) return;
   const first = isOpening(run, run.spawned);
-  const group = run.spawned === 0 ? 11 : 7 + (run.spawned % 4 === 0 ? 2 : 0);
+  const openingPace = run.trial === null && run.wave === 0 && run.spawned < 53;
+  const group = run.spawned === 0 ? 14 : 9 + (run.spawned % 5 === 0 ? 2 : 0);
+  const front = (Math.floor(run.spawned / 21) + run.wave + run.area) % 4;
   for (let i = 0; i < group && run.spawned < total; i++) {
-    const lane = (run.spawned + run.area) % 7;
+    const side = run.spawned === 0 || first ? [0, 2, 1, 3][i % 4] : (front + [0, 0, 0, 1, 3, 0, 2, 1, 3, 0, 2][i]) % 4;
     const type = chooseType(run, total);
-    const elite = !first && type !== 'boss' && run.spawned % 35 === 21;
-    const x = type === 'boss' ? gate.x : first ? gate.x + (lane - 3) * 55
-      : 74 + lane * 148 + (random(run) - .5) * 68;
-    const y = first ? 285 - Math.floor(i / 4) * 32 : 74 + (i % 3) * 38;
+    const elite = !first && type !== 'boss' && run.spawned % 28 === 21;
+    const spread = (random(run) - .5) * (first ? 180 : 385);
+    const edge = first ? 353 + i * 14 + random(run) * 78 : 590 + random(run) * 150;
+    const x = side === 1 ? gate.x + edge : side === 3 ? gate.x - edge : gate.x + spread;
+    const y = side === 2 ? gate.y + edge : side === 0 ? gate.y - edge : gate.y + spread;
     spawn(run, type, x, y, elite);
     run.spawned++;
   }
-  const interval = run.trial === null ? [4.6, 4.6, 4.7][run.wave] : [4.9, 5.2, 5.5][run.wave];
-  run.spawnAt = run.waveTime + (first ? 2.45 : interval * (.84 + random(run) * .30));
+  const interval = run.trial === null ? [4.7, 4.55, 4.4][run.wave] : [4.7, 4.5, 4.3][run.wave];
+  run.spawnAt = run.waveTime + (first ? 4.50 : openingPace ? 5.5 : interval * (.83 + random(run) * .29));
 }
-export function friendSpot(index) {
-  return [{ x: 345, y: 765 }, { x: 695, y: 765 }, { x: 520, y: 830 }][index];
+export function friendSpot(index, guard = false) {
+  const angle = (index * 2 / 3 + (guard ? .17 : 1.17)) * Math.PI;
+  return { x: gate.x + Math.cos(angle) * (guard ? 112 : 176), y: gate.y + Math.sin(angle) * (guard ? 112 : 176) };
+}
+function coinFlight(fx, from, to, style, count = 1) {
+  for (let i = 0; i < count; i++) {
+    const life = style === 'bank' ? .48 + i * .032 : style === 'spill' ? .30 : .34;
+    fx.coins.push({ x: from.x, y: from.y, tx: to.x, ty: to.y, style, i, life, duration: life });
+  }
+  if (fx.coins.length > 64) fx.coins.splice(0, fx.coins.length - 64);
+}
+export function depositCoins(run, fx) {
+  if (run.outcome !== 'play' || !run.cargo || !inCastle(run.player) || run.elapsed < run.depositAt) return false;
+  const amount = run.cargo, before = fortRank(run.deposited), hpBefore = run.hp;
+  run.cargo = 0;
+  run.coins += amount;
+  run.deposited += amount;
+  run.deposits++;
+  run.depositAt = run.elapsed + .72;
+  const after = fortRank(run.deposited);
+  run.maxHp += 9 * (after - before);
+  run.hp = Math.min(run.maxHp, run.hp + Math.floor(amount * .59) + 9 * (after - before));
+  coinFlight(fx, run.player, { x: gate.x, y: gate.y - 30 }, 'bank', Math.min(12, Math.max(4, Math.ceil(amount / 3))));
+  fx.rings.push({ x: gate.x, y: gate.y, radius: HOME_RADIUS, life: .55, color: '#ffd66b' });
+  fx.labels.push({ x: gate.x, y: gate.y + 20, life: 1.25, text: 'おしろに ＋' + amount + (run.hp > hpBefore ? '　♥＋' + (run.hp - hpBefore) : '') });
+  if (after > before) fx.labels.push({ x: gate.x, y: gate.y - 54, life: 1.3, text: 'まもりねこ ＋' + (after - before) + '！' });
+  return true;
 }
 export function steer(run, x, y, dt) {
   const magnitude = Math.hypot(x,y);
   if (!magnitude) { stopMoving(run); return; }
   const ratio = Math.min(1, magnitude) / magnitude;
-  const speed = run.blessing > 0 ? 383 : 344;
+  const speed = run.blessing > 0 ? 410 : 355;
   const p = run.player;
   setTarget(run, p.x + x * ratio * speed * dt, p.y + y * ratio * speed * dt);
 }
@@ -160,7 +195,7 @@ export function learnReward(run, fx, rush = false) {
     run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * .20));
     run.charge = BURST_CHARGE;
   }
-  run.blessing = Math.max(run.blessing, rush ? 14 : 8);
+  run.blessing = Math.max(run.blessing, rush ? 16 : 8);
   earnXp(run, fx, rush ? 24 : 15);
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: 150, life: .55, color: '#fff0a8' });
   return true;
@@ -173,7 +208,7 @@ function earnXp(run, fx, amount) {
     run.xp -= xpGoal(run.level);
     run.level++;
     run.coins += 3;
-    run.hp = Math.min(run.maxHp, run.hp + (run.trial === 2 ? 4 : 9));
+    run.hp = Math.min(run.maxHp, run.hp + (run.trial === 2 ? 2 : 4));
     gained = true;
   }
   if (run.level >= MAX_LEVEL) run.xp = 0;
@@ -232,15 +267,25 @@ function specialSpell(run, fx) {
 export function releaseBurst(run, fx) {
   if (run.outcome !== 'play' || run.charge < BURST_CHARGE) return false;
   run.charge = 0;
+  run.bursts++;
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: '#fdb9e9', style: 'burst' });
   for (const enemy of [...run.enemies]) {
     if (distance(enemy, run.player) > BURST_RADIUS + enemy.radius * .35) continue;
-    hurt(run, fx, enemy, 13 + run.power * 4 + run.level, '#ed92cd', false);
+    hurt(run, fx, enemy, 20 + run.power * 4 + run.level, '#ed92cd', false);
   }
   for (const coin of run.drops) {
-    if (distance(coin, run.player) <= BURST_RADIUS + 40) coin.age = Math.max(coin.age, 12);
+    if (!inCastle(run.player) && distance(coin, run.player) <= BURST_RADIUS + 40) coin.pulled = true;
   }
   return true;
+}
+function dropSpot(run, enemy) {
+  const angle = Math.atan2(enemy.y - gate.y, enemy.x - gate.x);
+  // Loot from the final ring rolls outside the plaza: you have to leave the gate to harvest it.
+  const reach = Math.max(HOME_RADIUS + 83, distance(enemy, gate));
+  return {
+    x: clamp(gate.x + Math.cos(angle) * reach + (random(run) - .5) * 26, 24, width - 24),
+    y: clamp(gate.y + Math.sin(angle) * reach + (random(run) - .5) * 26, 36, height - 36),
+  };
 }
 function defeat(run, fx, enemy, color, charge = true) {
   run.enemies.splice(run.enemies.indexOf(enemy), 1);
@@ -255,13 +300,10 @@ function defeat(run, fx, enemy, color, charge = true) {
   if (chainBonus) fx.labels.push({ x: enemy.x, y: enemy.y, life: .9, text: run.chain + 'れんさ ＋' + chainBonus });
   fx.motes.push({ x: enemy.x, y: enemy.y, life: .50, color, jumbo });
   const amount = (isOpening(run, enemy.id - 1) ? 1 : TYPES[enemy.type].coins) + Number(run.trial === 2) + chainBonus + (enemy.elite ? 7 : 0);
-  const piles = jumbo ? 6 : Math.min(amount, 4);
-  for (let index = 0; index < piles; index++) {
-    run.drops.push({
-      x: clamp(enemy.x + (random(run) - .5) * 44, 24, width - 24), y: clamp(enemy.y + (random(run) - .5) * 31, 56, gate.y - 38),
-      value: index === 0 ? amount - piles + 1 : 1, age: 0,
-    });
-  }
+  const spot = dropSpot(run, enemy);
+  run.drops.push({ ...spot, value: amount, age: 0, landing: .30 });
+  coinFlight(fx, enemy, spot, 'spill', amount >= 8 ? 3 : 1);
+  if (run.drops.length > 350) run.drops.shift();
   if (enemy.type === 'twin') {
     for (const offset of [-17, 17]) spawn(run, 'mini', enemy.x + offset, enemy.y - 19);
   }
@@ -292,29 +334,39 @@ export function tick(run, fx, dt) {
   if (run.outcome !== 'play') return;
   run.elapsed += dt;
   run.waveTime += dt;
-  move(run.player, run.player.tx, run.player.ty, run.blessing > 0 ? 383 : 344, dt);
+  move(run.player, run.player.tx, run.player.ty, run.blessing > 0 ? 410 : 355, dt);
   run.blessing = Math.max(0, run.blessing - dt);
   if (run.elapsed >= run.chainUntil) run.chain = 0;
   waveSpawns(run);
+  releaseBurst(run, fx);
   specialSpell(run, fx);
   run.attack -= dt;
   if (run.attack <= 0) {
     const teamTrial = run.trial === 1;
-    const damage = 3 + run.power * 2 + Math.floor(run.level / 3) + (run.blessing > 0 ? 3 : 0);
-    const count = 2 + Math.floor((run.power + 1) / 2) + Math.floor(run.level / 6);
-    shoot(run, fx, run.player, (teamTrial ? 155 : 196) + run.power * 13, damage, '#fff0a3', count);
+    const roaming = !inCastle(run.player);
+    const damage = (roaming ? 8 : 5) + run.power * 2 + Math.floor(run.level / 2.8) + (run.blessing > 0 ? 4 : 0);
+    const count = (roaming || run.blessing > 0 ? 3 : 2) + Math.floor(run.power / 2) + Math.floor(run.level / 6);
+    shoot(run, fx, run.player, (teamTrial ? 157 : 209) + run.power * 13 + (run.blessing > 0 ? 42 : 0), damage, '#fff0a3', count);
     for (let i = 0; i < run.friend; i++) shoot(run, fx, friendSpot(i), teamTrial ? 285 : 245,
       (teamTrial ? 5 : 4) + Math.floor(run.power / 2) + Math.floor(run.level / 4), '#b3fff1', 2, 'leaf');
+    for (let i = 0; i < fortRank(run.deposited); i++) shoot(run, fx, friendSpot(i, true), 170,
+      2 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');
     if (run.castle > 0) shoot(run,fx, gate, 125 + run.castle * 21, 2 + run.castle * 2, '#ffc994', run.castle, 'ward');
-    run.attack = Math.max(.21, .48 - .030 * run.power - .008 * run.level - (run.blessing > 0 ? .09 : 0));
+    run.attack = Math.max(.21, .52 - .030 * run.power - .008 * run.level - (run.blessing > 0 ? .09 : 0));
   }
+  releaseBurst(run, fx);
+  depositCoins(run, fx);
   for (const enemy of [...run.enemies]) {
     const pace = enemy.type === 'boss' ? doBossMove(run, enemy, dt) : 1;
     enemy.hit = Math.max(0, enemy.hit - dt);
-    move(enemy, gate.x + ((enemy.id % 5) - 2) * 13, gate.y, enemy.speed * pace, dt);
-    if (enemy.y >= gate.y - 11 && enemy.attackAt <= run.waveTime) {
-      enemy.attackAt = run.waveTime + 1.72;
-      run.hp = Math.max(0, run.hp - Math.max(1, TYPES[enemy.type].damage + (enemy.elite ? 2 : 0) - run.castle));
+    const angle = Math.atan2(enemy.y - gate.y, enemy.x - gate.x);
+    const arrival = 96 + (enemy.id % 4) * 11;
+    move(enemy, gate.x + Math.cos(angle) * arrival, gate.y + Math.sin(angle) * arrival, enemy.speed * pace, dt);
+    if (distance(enemy, gate) <= arrival + .8 && enemy.attackAt <= run.waveTime) {
+      if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + .58 + (enemy.id % 6) * .15; continue; }
+      enemy.attackAt = run.waveTime + 1.9;
+      const damage = TYPES[enemy.type].damage + (enemy.elite ? 3 : 0) + Math.floor((run.area + run.wave) / 4) - Number(isOpening(run, enemy.id - 1));
+      run.hp = Math.max(0, run.hp - Math.max(1, damage - run.castle - Math.floor(fortRank(run.deposited) / 2)));
       fx.impact = .27;
       if (run.hp === 0) {
         run.outcome = 'lost';
@@ -325,19 +377,26 @@ export function tick(run, fx, dt) {
   for (let index = run.drops.length - 1; index >= 0; index--) {
     const coin = run.drops[index];
     coin.age += dt;
-    if (distance(coin, run.player) < (run.chain >= 5 || run.blessing > 0 ? 175 : 111) || coin.age >= 12) move(coin, run.player.x, run.player.y, 510, dt);
-    if (distance(coin, run.player) < 21) {
-      run.coins += coin.value;
+    if (coin.age < (coin.landing || 0)) continue;
+    if (coin.age > 42) { run.drops.splice(index, 1); continue; }
+    const gap = distance(coin, run.player);
+    const magnet = inCastle(run.player) ? (run.blessing > 0 ? 105 : 60) : (run.chain >= 5 || run.blessing > 0 ? 156 : 97);
+    if (gap < magnet || coin.pulled) move(coin, run.player.x, run.player.y, 570, dt);
+    if (distance(coin, run.player) < 45) {
+      run.cargo += coin.value;
+      run.pickups++;
+      coinFlight(fx, { x: coin.x, y: coin.y }, run.player, 'pick');
       run.drops.splice(index, 1);
     }
   }
+  depositCoins(run, fx);
+  fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
   fx.beams = fx.beams.filter(effect => (effect.life -= dt) > 0);
   fx.motes = fx.motes.filter(effect => (effect.life -= dt) > 0);
   fx.rings = fx.rings.filter(effect => (effect.life -= dt) > 0);
   fx.labels = fx.labels.filter(effect => (effect.life -= dt) > 0);
   fx.impact = Math.max(0, fx.impact - dt);
-  if (run.spawned >= tally(run) && run.enemies.length === 0) {
-    for (const coin of run.drops) run.coins += coin.value;
+  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt) {
     run.drops = [];
     run.coins += 5;
     run.outcome = run.wave === 2 ? 'finish' : 'wave';

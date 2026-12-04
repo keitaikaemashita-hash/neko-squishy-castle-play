@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="4">
+<meta name="game-revision" content="5">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=4">
+<link rel="stylesheet" href="./style.css?v=5">
 </head>
 <body>
 <main id="game-shell">
@@ -30,13 +30,15 @@
       <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。タップした ばしょへ もちおうを うごかす。やじるしキーでも うごかせます"></canvas>
       <button type="button" id="study" class="burst study"><span aria-hidden="true">✧</span><span>まほうラッシュ</span><span id="study-charge">こたえて はつどう</span></button>
       <div id="banner" class="banner" aria-live="polite"></div>
-      <button type="button" id="burst" class="burst" disabled><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">0 / 12</span></button>
+      <div id="burst" class="burst" aria-label="ぷにバーストは まんたんで じどう はつどう"><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">じどう 0 / 12</span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></div>
+      <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
+      <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
       <span id="chain" class="chain" hidden></span>
     </div>
     <header class="hud">
       <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><meter id="xp" min="0" max="14" value="0" aria-label="けいけんち"></meter></span></div>
       <div class="heart-status"><span aria-hidden="true" class="heart">♥</span><meter id="hp" min="0" max="100" value="100" aria-label="おしろの げんき"></meter><strong id="hp-label"></strong></div>
-      <div class="money"><i class="coin" aria-hidden="true"></i><strong id="coins">0</strong></div>
+      <div class="money"><span class="wallet"><small>もちもの</small><strong id="cargo">0</strong></span><span class="wallet"><small>おしろ</small><strong id="coins">0</strong></span></div>
     </header>
     <aside class="controls" aria-label="つよくする">
       <div class="game-actions">
@@ -52,6 +54,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=4"></script>
+<script type="module" src="./game.js?v=5"></script>
 </body>
 </html>

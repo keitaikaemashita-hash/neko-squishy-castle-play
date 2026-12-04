@@ -1,5 +1,5 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=4';
-import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=4';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=5';
+import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=5';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -213,13 +213,13 @@ function scenery(ctx, area, width = 600, height = 650) {
   }
 }
 function illustratedScenery(ctx, area, image) {
-  ctx.save();
-  if (area % 2) {
-    ctx.translate(width, 0);
-    ctx.scale(-1, 1);
+  for (let row = 0; row < 2; row++) for (let col = 0; col < 2; col++) {
+    ctx.save();
+    ctx.translate(width / 2, row ? height : 0);
+    ctx.scale(col ? -1 : 1, row ? -1 : 1);
+    ctx.drawImage(image, -width / 2, 0, width / 2, height / 2);
+    ctx.restore();
   }
-  ctx.drawImage(image, 0, 0, width, height);
-  ctx.restore();
   const grades = ['#fff2d4', '#ecab50', '#75d8d0', '#aa9cda', '#e18fc2', '#6866b5'];
   const strengths = [.12,.29,.43,.42,.44,.52];
   ctx.save();
@@ -304,15 +304,7 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
     if (enemy.hp > 0) box(ctx, x - w / 2, y + size * .19, w * enemy.hp / enemy.max, 5, 3, '#ffe594');
   }
 }
-function drawBurst(ctx, effects, run, soft) {
-  const available = run.charge >= BURST_CHARGE;
-  if (available) {
-    ctx.save();
-    ctx.setLineDash([5, 12]);
-    ctx.lineWidth = 1.85;
-    ellipse(ctx, run.player.x, run.player.y, BURST_RADIUS, BURST_RADIUS, null, '#fff2c4bd');
-    ctx.restore();
-  }
+function drawBurst(ctx, effects, soft) {
   for (const ring of effects.rings) {
     const big = ring.style === 'burst';
     const progress = 1 - ring.life / (big ? .84 : .55);
@@ -393,7 +385,80 @@ function drawOrbit(ctx, player, elapsed, power, blessed, soft) {
   }
   ctx.restore();
 }
-export function renderer(canvas, invalidate) {
+function defenseGround(ctx, area) {
+  const { x, y } = FIELD.gate, world = worlds[area];
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const [[px, py], [m1, n1], [m2, n2]] of [
+    [[x, 6], [x + 92, y * .26], [x - 80, y * .63]],
+    [[width - 5, y], [width - 220, y + 97], [x + 210, y - 45]],
+    [[x, height - 6], [x - 110, height - 220], [x + 83, y + 270]],
+    [[5, y], [240, y - 99], [x - 245, y + 70]],
+  ]) {
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.bezierCurveTo(m1, n1, m2, n2, x, y);
+    ctx.lineWidth = 94;
+    ctx.strokeStyle = world.edge + '9b';
+    ctx.stroke();
+    ctx.lineWidth = 78;
+    ctx.strokeStyle = world.path + 'df';
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 20]);
+    ctx.strokeStyle = '#fff0ca8c';
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.lineWidth = 4;
+  ellipse(ctx, x, y, HOME_RADIUS, HOME_RADIUS, world.path + 'c2', '#fff3bd');
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([7, 12]);
+  ellipse(ctx, x, y, HOME_RADIUS - 10, HOME_RADIUS - 10, null, '#ab795694');
+  ctx.restore();
+}
+
+function flight(ctx, part, player, soft) {
+  const bank = part.style === 'bank', spill = part.style === 'spill', stationaryTarget = bank || spill;
+  const time = 1 - part.life / part.duration;
+  const t = time ** (bank ? 1.05 : 1.65);
+  const tx = stationaryTarget ? part.tx : player.x, ty = stationaryTarget ? part.ty : player.y - 17;
+  const bend = soft ? 0 : Math.sin(time * Math.PI);
+  const spread = ((part.i % 2 ? -1 : 1) * (20 + part.i * 5)) * bend;
+  const x = part.x + (tx - part.x) * t + (stationaryTarget ? spread : 0);
+  const y = part.y + (ty - part.y) * t - bend * (bank ? 62 + part.i * 4 : 27);
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, part.life * 9);
+  if (!soft) {
+    ellipse(ctx, x - (tx - part.x) * .10, y + 9, 8, 8, '#ffdf7d92');
+    star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bank ? 11 : 8, '#fff3b5', null, 4);
+  }
+  coin(ctx, x, y, bank ? 11 : 9, soft ? 0 : 1.5 * time + part.i);
+  ctx.restore();
+}
+
+function mapDrawer(canvas) {
+  if (!canvas) return () => {};
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width, h = canvas.height, pad = 12;
+  const mx = x => pad + x / width * (w - pad * 2), my = y => pad + y / height * (h - pad * 2);
+  return (run, cx, cy) => {
+    const x = mx(FIELD.gate.x), y = my(FIELD.gate.y);
+    ctx.clearRect(0, 0, w, h);
+    stroke(ctx, [[x, pad], [x, h - pad]], '#f3ddb07a', 5);
+    stroke(ctx, [[pad, y], [w - pad, y]], '#f3ddb07a', 5);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#f4e9dc88';
+    ctx.strokeRect(mx(cx), my(cy), mx(VIEW.width) - pad, my(VIEW.height) - pad);
+    for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
+    for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
+      enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
+    star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
+    ellipse(ctx, mx(run.player.x), my(run.player.y), 6, 6, '#c1fff0', '#2b554b');
+  };
+}
+export function renderer(canvas, invalidate, minimap) {
+  const drawMap = mapDrawer(minimap);
   const ctx = canvas.getContext('2d');
   const landscape = document.createElement('canvas');
   landscape.width = width;
@@ -438,38 +503,55 @@ export function renderer(canvas, invalidate) {
         scenery(land, run.area);
         land.restore();
       }
+      defenseGround(land, run.area);
       painted = run.area;
     }
     const { x: cx, y: cy } = cameraFor(run.player);
     const sy = canvas.height / VIEW.height;
     ctx.setTransform(logicalScale, 0, 0, sy, -cx * logicalScale, -cy * sy);
-    ctx.drawImage(landscape,0,0);
-    if (keep.complete && keep.naturalWidth > 0) {
-      const foot = height - 28, h = 228, w = keep.naturalWidth * h / keep.naturalHeight;
-      ellipse(ctx, width / 2, foot - 4, w * .5, 19, '#57413e4d');
-      ctx.drawImage(keep, (width - w) / 2, foot - h, w, h);
-      if (effects.impact > 0) {
-        ctx.lineWidth = 3;
-        ellipse(ctx, FIELD.gate.x, FIELD.gate.y + 18, 47, 22, null, '#ed91b0');
-      }
-    } else {
-      ctx.save();
-      ctx.scale(width / 600, height / 650);
-      castle(ctx,run.area,effects.impact > 0);
-      ctx.restore();
-    }
-    drawBurst(ctx, effects, run, soft);
-    for (const drop of run.drops) coin(ctx,drop.x,drop.y,drop.value > 1 ? 11 : 9,soft ? 0 : run.elapsed);
+    ctx.drawImage(landscape, cx, cy, VIEW.width, VIEW.height, cx, cy, VIEW.width, VIEW.height);
+    const { x: gx, y: gy } = FIELD.gate;
+    const visible = (x, y, margin = 120) => x >= cx - margin && x <= cx + VIEW.width + margin && y >= cy - margin && y <= cy + VIEW.height + margin;
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
-    for (const enemy of [...run.enemies].sort((a, b) => a.y - b.y)) {
-      if (spritesReady) spriteEnemy(ctx,atlas,enemy,run.elapsed,soft,run.area);
-      else jelly(ctx,enemy,run.elapsed,run.area,soft);
-    }
-    for (let i = 0; i < run.friend; i++) {
-      const spot = friendSpot(i);
-      if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,87);
-      else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
-    }
+    const layers = [];
+    if (visible(gx, gy, 185)) layers.push({ y: gy + 32, draw: () => {
+      if (keep.complete && keep.naturalWidth > 0) {
+        const foot = gy + 42, h = 155, w = keep.naturalWidth * h / keep.naturalHeight;
+        ellipse(ctx, gx, foot - 4, w * .48, 15, '#57413e4d');
+        ctx.drawImage(keep, gx - w / 2, foot - h, w, h);
+      } else {
+        ctx.save();
+        ctx.translate(gx - 177, gy + 42 - 630 * .59);
+        ctx.scale(.59, .59);
+        castle(ctx,run.area,effects.impact > 0);
+        ctx.restore();
+      }
+      if (effects.impact > 0) {
+        ctx.lineWidth = 5;
+        ellipse(ctx, gx, gy, HOME_RADIUS, HOME_RADIUS, null, '#de6477');
+      }
+    } });
+    drawBurst(ctx, effects, soft);
+    for (const drop of run.drops) if (drop.age >= (drop.landing || 0) && visible(drop.x, drop.y, 20)) coin(ctx,drop.x,drop.y,drop.value > 1 ? 13 : 10,soft ? 0 : run.elapsed);
+    for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
+      y: enemy.y, draw: () => {
+        if (spritesReady) spriteEnemy(ctx,atlas,enemy,run.elapsed,soft,run.area);
+        else jelly(ctx,enemy,run.elapsed,run.area,soft);
+      },
+    });
+    const helpers = (count, guard) => {
+      for (let i = 0; i < count; i++) {
+        const spot = friendSpot(i, guard);
+        if (!visible(spot.x, spot.y)) continue;
+        layers.push({ y: spot.y, draw: () => {
+          if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,guard ? 77 : 87);
+          else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
+          if (guard) star(ctx, spot.x, spot.y - 61, 8, '#ffe187', plum, 4);
+        } });
+      }
+    };
+    helpers(run.friend, false);
+    helpers(fortRank(run.deposited), true);
     const p = run.player;
     const traveling = Math.hypot(p.tx - p.x, p.ty - p.y) > 3;
     if (traveling && !moving) {
@@ -477,23 +559,17 @@ export function renderer(canvas, invalidate) {
       ellipse(ctx, p.tx, p.ty, 15, 7, '#fff7da72', '#93669b');
     }
     moving ||= traveling;
-    drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
-    if (spritesReady) {
-      const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
-      blit(ctx,atlas,'hero',p.x,p.y,112,phase);
-    } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
+    layers.push({ y: p.y, draw: () => {
+      drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
+      if (spritesReady) {
+        const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
+        blit(ctx,atlas,'hero',p.x,p.y,112,phase);
+      } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
+    } });
+    for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
     for (const shot of effects.beams) drawShot(ctx, shot, soft);
-    if (FIELD.gate.y > cy + VIEW.height - 86) {
-      ctx.save();
-      const x = FIELD.gate.x, y = cy + VIEW.height - 65;
-      ctx.lineWidth = 2;
-      box(ctx, x - 55, y - 20, 110, 35, 14, '#fff5dfd9', '#a47681');
-      ctx.font = '800 19px system-ui';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = plum;
-      ctx.fillText('↓ おしろ', x, y + 3);
-      ctx.restore();
-    }
+    for (const part of effects.coins) flight(ctx, part, p, soft);
+    drawMap(run, cx, cy);
     for (const label of effects.labels) {
       ctx.save();
       ctx.font = '900 25px system-ui';
@@ -502,7 +578,7 @@ export function renderer(canvas, invalidate) {
       ctx.lineWidth = 4;
       ctx.strokeStyle = '#4d3154';
       ctx.fillStyle = '#ffedaa';
-      const y = label.y - 27 - (soft ? 0 : (1 - label.life) * 40);
+      const y = label.y - 27 - (soft ? 0 : Math.max(0, 1 - label.life) * 40);
       ctx.strokeText(label.text, label.x, y);
       ctx.fillText(label.text, label.x, y);
       ctx.restore();
