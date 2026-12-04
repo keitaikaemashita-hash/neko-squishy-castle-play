@@ -1,7 +1,7 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=6';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=6';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=7';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=7';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=6';
+import { cleanTreasure, treasureState } from './treasure.js?v=7';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -16,6 +16,8 @@ const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
 function upgradeArena(run) {
   if (run.arena === 4) {
+    run.allyAt = validNumber(run.allyAt,0,86400) ? run.allyAt : 0;
+    run.forgeNext = Number.isInteger(run.forgeNext) && run.forgeNext >= 0 && run.forgeNext <= 2 ? run.forgeNext : 0;
     run.treasurePaid = Number.isInteger(run.treasurePaid) && run.treasurePaid >= -1 && run.treasurePaid <= run.wave ? run.treasurePaid : -1;
     return run;
   }
@@ -32,7 +34,7 @@ function upgradeArena(run) {
   for (const coin of run.drops) { convert(coin); coin.age = Math.min(22, coin.age); }
   const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
   return Object.assign(run, {
-    arena: 4, treasurePaid: -1, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
+    arena: 4, allyAt:0, forgeNext:0, treasurePaid: -1, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
     bossSpawned: run.bossSpawned ?? (run.wave === 2 && run.spawned > Math.floor(oldTotal * .70)),
     level: run.level ?? Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: run.xp ?? 0,
     study: run.study ?? STUDY_CHARGE, studyCount: run.studyCount ?? 0, blessing: run.blessing ?? 0, spellAt: run.spellAt ?? 0,

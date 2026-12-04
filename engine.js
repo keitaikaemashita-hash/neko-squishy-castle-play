@@ -1,9 +1,17 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=6';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=7';
+
+import { stagePlan, patternFor } from './waves.js?v=7';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
 export const BURST_RADIUS = 240;
 export const HOME_RADIUS = 150;
+export const HEAVY_CARGO=24;
+export const FORGE_HOLD=.92;
+export const FORGE_ORDER=['power','friend','castle'];
+export const cargoSpeed = cargo => Math.max(.50,1-Math.max(0,cargo-13)*.018);
+export const playerSpeed = run => (run.blessing>0?410:355)*cargoSpeed(run.cargo);
+
 export const FORT_THRESHOLDS = [20, 110, 315];
 export const inCastle = point => Math.hypot(point.x - gate.x, point.y - gate.y) <= HOME_RADIUS;
 export const fortRank = deposited => FORT_THRESHOLDS.filter(n => n <= deposited).length;
@@ -41,7 +49,7 @@ export function newRun(area, trial = null, seed = Date.now()) {
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
-    arena: 4, treasurePaid: -1, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
+    arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
@@ -52,6 +60,7 @@ export function nextWave(run) {
   run.waveTime = 0;
   run.spawnAt = .14;
   run.spellAt = 0;
+  run.allyAt = 0;
   run.spawned = 0;
   run.chain = 0;
   run.chainUntil = 0;
@@ -78,6 +87,22 @@ export function applyUpgrade(run, key) {
   }
   return true;
 }
+export function nextForge(run) {
+  for(let i=0;i<FORGE_ORDER.length;i++){
+    const index=((run.forgeNext??0)+i)%FORGE_ORDER.length, key=FORGE_ORDER[index];
+    if(run[key]<upgrades[key].max)return {key,index,cost:upgradeCost(run,key)};
+  }
+  return null;
+}
+export function forgeStep(run,fx) {
+  const next=nextForge(run);
+  if(!next||!applyUpgrade(run,next.key))return null;
+  run.forgeNext=(next.index+1)%FORGE_ORDER.length;
+  const {x,y}=run.player, color={power:'#ffe189',friend:'#acffe6',castle:'#fba3cb'}[next.key];
+  fx.rings.push({x,y,radius:136,life:.55,color});
+  fx.labels.push({x,y:y-18,text:upgrades[next.key].name+' ＋'+run[next.key],life:1.15});
+  return next.key;
+}
 export function revive(run) {
   if (run.outcome !== 'lost') return false;
   run.hp = run.maxHp;
@@ -101,13 +126,9 @@ export function stopMoving(run) {
   run.player.tx = run.player.x;
   run.player.ty = run.player.y;
 }
-export const rushStart = run => Math.ceil(tally(run) * .77);
+export const rushStart = run => stagePlan(run).rush;
 export const isRush = run => run.spawned >= rushStart(run);
-export function tally(run) {
-  const opening = [284, 356, 407];
-  const trial = [380, 448, 506];
-  return run.trial === null ? opening[run.wave] + run.area * 7 : trial[run.wave];
-}
+export const tally = run => stagePlan(run).total;
 function isOpening(run, index) {
   return run.trial === null && run.wave === 0 && index < 22;
 }
@@ -126,7 +147,7 @@ function spawn(run, type, x, y, elite = false, rush = false) {
   const spec = TYPES[type];
   const boss = type === 'boss';
   if (boss) run.bossSpawned = true;
-  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? 40 : 0) + (rush ? boss ? 80 + 10 * run.area : elite ? 7 + 6 * run.area : 2 + run.wave * 2 : 0);
+  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? 40 : 0) + (rush ? boss ? 100 + 34 * run.area : elite ? 7 + 8 * run.area : 2 + run.wave * 2 : 0);
   run.enemies.push({
     id: ++run.serial, x, y, type, elite, rush, hp, max: hp, radius: spec.radius * (elite ? 1.60 : 1.16),
     speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? 1.10 : 1),
@@ -134,29 +155,29 @@ function spawn(run, type, x, y, elite = false, rush = false) {
   });
 }
 function waveSpawns(run) {
-  const total = tally(run);
-  if (run.spawned >= total) return;
-  if (run.spawned && !run.enemies.length) run.spawnAt = Math.min(run.spawnAt, run.waveTime + 1.15);
-  if (run.waveTime < run.spawnAt) return;
-  const first = isOpening(run, run.spawned);
-  const openingPace = run.trial === null && run.wave === 0 && run.spawned < 53;
-  const rush = isRush(run);
-  const group = run.spawned === 0 ? 14 : rush ? 12 + run.wave + Math.min(5,run.area) + (run.trial === null ? 0 : 2) : 9 + (run.spawned % 5 === 0 ? 2 : 0);
-  const front = (Math.floor(run.spawned / 21) + run.wave + run.area) % 4;
-  for (let i = 0; i < group && run.spawned < total; i++) {
-    const side = run.spawned === 0 || first ? [0, 2, 1, 3][i % 4] : (front + (rush ? [0,1,2,3,0,2,1,3,0,1,3,2] : [0,0,0,1,3,0,2,1,3,0,2])[i % (rush ? 12 : 11)]) % 4;
-    const family = chooseType(run, total, rush);
-    const type = rush && i === 0 && family !== 'boss' ? 'guard' : family;
-    const elite = !first && type !== 'boss' && (rush ? type === 'guard' && (i === 0 || run.area >= 2 && i % 3 !== 1) : run.spawned % 28 === 21);
-    const spread = (random(run) - .5) * (first ? 180 : rush ? 330 : 385);
-    const edge = first ? 353 + i * 14 + random(run) * 78 : (rush ? 530 : 590) + random(run) * (rush ? 155 : 150);
-    const x = side === 1 ? gate.x + edge : side === 3 ? gate.x - edge : gate.x + spread;
-    const y = side === 2 ? gate.y + edge : side === 0 ? gate.y - edge : gate.y + spread;
-    spawn(run, type, x, y, elite, rush);
-    run.spawned++;
+  const plan=stagePlan(run), total=plan.total, index=run.spawned;
+  if(index>=total)return;
+  if(index && !run.enemies.length && index!==plan.build && index!==plan.rush) run.spawnAt=Math.min(run.spawnAt,run.waveTime+1.15);
+  if(run.waveTime<run.spawnAt)return;
+  const first=isOpening(run,index), rush=index>=plan.rush;
+  const boundary=index<plan.build ? plan.build : index<plan.rush ? plan.rush : total;
+  const number = plan.learn && index===0 ? 9 : rush ? 13+run.wave+Math.floor(run.area*1.7)+Number(run.trial!==null)*2
+    : index<plan.build ? 7+run.wave+Math.floor(run.area/2) : 9+run.wave+Number(index%5===0);
+  const group=Math.min(number,boundary-index);
+  for(let i=0;i<group;i++){
+    const side=patternFor(run,plan,index,i);
+    const family=chooseType(run,total,rush);
+    const type=(rush && i===0 && family!=='boss') || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
+    const elite=!first && type!=='boss' && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
+    const spread=(random(run)-.5)*(first?158:rush?300:312);
+    const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135);
+    const x=side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread;
+    const y=side===2?gate.y+edge:side===0?gate.y-edge:gate.y+spread;
+    spawn(run,type,x,y,elite,rush);run.spawned++;
   }
-  const interval = run.trial === null ? [4.7, 4.55, 4.4][run.wave] : [4.7, 4.5, 4.3][run.wave];
-  run.spawnAt = run.waveTime + (first ? 4.50 : openingPace ? 5.5 : rush ? 4.0 - Math.min(5,run.area)*.095 + .35 * random(run) : interval * (.83 + random(run) * .29));
+  const gap=run.spawned===plan.rush ? plan.rest : run.spawned===plan.build ? 4.8
+    : first ? 4.65 : rush ? 3.8-Math.min(5,run.area)*.065+.30*random(run) : plan.pulse*(.89+random(run)*.22);
+  run.spawnAt=run.waveTime+gap;
 }
 export function friendSpot(index, guard = false) {
   const angle = (index * 2 / 3 + (guard ? .17 : 1.17)) * Math.PI;
@@ -190,7 +211,7 @@ export function steer(run, x, y, dt) {
   const magnitude = Math.hypot(x,y);
   if (!magnitude) { stopMoving(run); return; }
   const ratio = Math.min(1, magnitude) / magnitude;
-  const speed = run.blessing > 0 ? 410 : 355;
+  const speed = playerSpeed(run);
   const p = run.player;
   setTarget(run, p.x + x * ratio * speed * dt, p.y + y * ratio * speed * dt);
 }
@@ -248,7 +269,9 @@ function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star')
   }
 }
 function hurt(run, fx, enemy, damage, color, charge = true) {
-  enemy.hp -= damage;
+  // Advanced raid shields resist chip shots, not the auto burst or the quiz spell.
+  const shell=enemy.rush && run.area>=2 && (enemy.elite||enemy.type==='boss') && charge && run.blessing<=0;
+  enemy.hp -= shell?Math.max(1,Math.floor(damage*(.67-(run.area-2)*.073))):damage;
   enemy.hit = .19;
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
@@ -342,7 +365,7 @@ export function tick(run, fx, dt) {
   if (run.outcome !== 'play') return;
   run.elapsed += dt;
   run.waveTime += dt;
-  move(run.player, run.player.tx, run.player.ty, run.blessing > 0 ? 410 : 355, dt);
+  move(run.player, run.player.tx, run.player.ty, playerSpeed(run), dt);
   run.blessing = Math.max(0, run.blessing - dt);
   if (run.elapsed >= run.chainUntil) run.chain = 0;
   waveSpawns(run);
@@ -355,11 +378,14 @@ export function tick(run, fx, dt) {
     const damage = (roaming ? 8 : 5) + run.power * 2 + Math.floor(run.level / 2.8) + (run.blessing > 0 ? 4 : 0);
     const count = (roaming || run.blessing > 0 ? 3 : 2) + Math.floor(run.power / 2) + Math.floor(run.level / 6);
     shoot(run, fx, run.player, (teamTrial ? 157 : 209) + run.power * 13 + (run.blessing > 0 ? 42 : 0), damage, '#fff0a3', count);
-    for (let i = 0; i < run.friend; i++) shoot(run, fx, friendSpot(i), teamTrial ? 285 : 245,
+    if(run.waveTime >= (run.allyAt??0)){
+    for (let i = 0; i < run.friend; i++) shoot(run, fx, friendSpot(i), teamTrial ? 285 : 225,
       (teamTrial ? 5 : 4) + Math.floor(run.power / 2) + Math.floor(run.level / 4), '#b3fff1', 2, 'leaf');
     for (let i = 0; i < fortRank(run.deposited); i++) shoot(run, fx, friendSpot(i, true), 170,
-      2 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');
-    if (run.castle > 0) shoot(run,fx, gate, 125 + run.castle * 21, 2 + run.castle * 2, '#ffc994', run.castle, 'ward');
+      3 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');
+    if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
+    run.allyAt=run.waveTime+(teamTrial?.68:.92);
+    }
     run.attack = Math.max(.21, .52 - .030 * run.power - .008 * run.level - (run.blessing > 0 ? .09 : 0));
   }
   releaseBurst(run, fx);
@@ -374,7 +400,7 @@ export function tick(run, fx, dt) {
       if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + .58 + (enemy.id % 6) * .15; continue; }
       enemy.attackAt = run.waveTime + 1.9;
       const damage = TYPES[enemy.type].damage + (enemy.elite ? 3 : 0) + Math.floor((run.area + run.wave) / 4) - Number(isOpening(run, enemy.id - 1));
-      run.hp = Math.max(0, run.hp - Math.max(1, damage - run.castle - Math.floor(fortRank(run.deposited) / 2)));
+      run.hp = Math.max(0, run.hp - Math.max(1, damage - Math.ceil(run.castle*.67) - Math.floor(fortRank(run.deposited) / 2)));
       fx.impact = .27;
       if (run.hp === 0) {
         run.outcome = 'lost';

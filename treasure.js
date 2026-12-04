@@ -1,5 +1,5 @@
-import { inCastle } from './engine.js?v=6';
-import { worlds } from './worlds.js?v=6';
+import { inCastle } from './engine.js?v=7';
+import { worlds } from './worlds.js?v=7';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },
@@ -7,6 +7,12 @@ export const materials = {
   hard:  { name:'カチカチ', verb:'コツン', description:'かたいから少しだけへこむ。', depth:.14, press:34, release:20, bounce:.024 },
   wax:   { name:'パリパリワックス', verb:'パキッ', description:'はじめは硬い。ヒビの下はやわらかい。', depth:.32, press:27, release:6, bounce:.018 },
   fur:   { name:'モフモフ', verb:'ふさっ', description:'毛並みがねて、放すとふわっと立つ。', depth:.38, press:19, release:6, bounce:.026 },
+  clear: {name:'クリアクリスタル', verb:'きゅるん',description:'すきとおって、つるりと かえってくる。',depth:.37,press:25,release:11,bounce:.08},
+  lacquer:{name:'つやつやシロップ',verb:'とろん',description:'とろっと へこんで、光が すべる。',depth:.49,press:17,release:4.3,bounce:.028},
+  glitter:{name:'きらきらラメ',verb:'きらっ',description:'おすたび、なかの ラメが ちらちら。',depth:.41,press:19,release:7,bounce:.047},
+  glow: {name:'ひかる ほし',verb:'ぽわん',description:'ふれると、なかから ぼうっと ひかる。',depth:.51,press:16,release:3.0,bounce:.014},
+  mirror:{name:'てかてかミラー',verb:'つるん',description:'かたくて、しまの 光が すばやく うごく。',depth:.19,press:34,release:14,bounce:.064},
+  opal:{name:'にじいろオパール',verb:'ふるん',description:'ゆらすと、にじいろの 光が かさなる。',depth:.32,press:22,release:7.4,bounce:.12},
   jelly: { name:'ぷるぷるゼリー', verb:'ぷるん', description:'放すと、何度かぷるぷる揺れる。', depth:.42, press:28, release:10, bounce:.115 },
 };
 const labels=[
@@ -30,6 +36,13 @@ const classes = ['mochi','jelly','hard','wax','fur','foam'];
 export const specimens = worlds.flatMap((world, area) => classes.map((kind, shape) => ({
   id: area * 6 + shape, area, shape, kind, family:families[shape], name: labels[area][shape], tint: colors[area][shape], place:world.name,
 })));
+const rewardTints=['#ff6f9b','#ffcc77','#54dfe2','#cf9bfa','#ff80b4','#8da1ff'];
+const finishes=['clear','lacquer','glitter','glow','mirror','opal'];
+export function keepsake(toy) {
+  const f=toy.id%6;
+  return { id:1000+toy.id,sourceId:toy.id, area:toy.area, shape:f, kind:finishes[f],
+    name:toy.name,tint:rewardTints[(f+toy.area)%6], family:'クリアの たからもの', forever:true };
+}
 export const TREASURE_COST = 20;
 export const SPARE_CAP = 3;
 export const USES = 10;

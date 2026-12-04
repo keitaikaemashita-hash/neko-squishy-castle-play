@@ -8,9 +8,9 @@ export function cameraFor(player) {
 }
 export const spells = ['ほしの たま', 'ほしの シャワー', 'まわる おほしさま', 'つながる かみなり', 'ほしの あらし', 'にじいろ バースト'];
 export const upgrades = {
-  power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, base: 5, step: 10 },
-  friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, base: 12, step: 19 },
-  castle: { name: 'おしろの たて', hint: 'おしろが げんきになる', max: 4, base: 10, step: 13 },
+  power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, base: 12, step: 23 },
+  friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, base: 22, step: 32 },
+  castle: { name: 'おしろの たて', hint: 'おしろが げんきになる', max: 4, base: 28, step: 29 },
 };
 export const worlds = [
   { name: 'いちごの にわ', sky: '#fce7d6', lawn: '#b4d293', edge: '#759d64', path: '#f3dcac', boss: 'ぷるるん', pattern: 'charge', accessory: 'いちご', lineup: ['jelly', 'jelly', 'dash', 'guard'] },
@@ -68,5 +68,9 @@ export function question(kind, settings, area, rng = Math.random) {
   const result = subtract ? a - b : a + b;
   const nearby = Array.from({ length: max + 1 }, (_, i) => i).filter(n => n !== result && Math.abs(n - result) <= 4);
   const options = shuffle([result, ...shuffle(nearby, rng).slice(0, 2)], rng).map(String);
-  return { label: a + (subtract ? ' − ' : ' ＋ ') + b + ' ＝ ？', correct: String(result), options, kind: 'math' };
+  return { left:a, right:b, op: subtract ? '−' : '＋', label: a + (subtract ? ' − ' : ' ＋ ') + b + ' ＝ ？', correct: String(result), options, kind: 'math' };
+}
+
+export function dotGroups(n) {
+  return Array.from({length:Math.ceil(n/5)},(_,i)=>Math.min(5,n-i*5));
 }

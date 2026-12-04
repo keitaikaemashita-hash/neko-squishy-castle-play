@@ -1,5 +1,5 @@
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=6';
-import { canOpen, chestPool, materials, specimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=6';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=7';
+import { canOpen, chestPool, materials, specimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=7';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
   const el=id=>document.getElementById(id);
@@ -60,39 +60,51 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     on('gallery-back',()=>goBack(before));
   }
   function room(figure,before) {
-    const item=profile.treasure.items[figure.id];
+    const premium=figure.forever===true;
+    const item=premium?{stock:1,wear:0}:profile.treasure.items[figure.id];
+    if(premium&&!profile.collection.includes(figure.sourceId))return oldBook(before,figure.area);
     if(!item?.stock)return gallery(before,figure.area);
     const mat=materials[figure.kind];
     openPanel('squish-room',heading(figure.name)+
       '<div class="toy-label"><span class="toy-material">'+figure.family+' ・ '+mat.name+'</span><span class="muted">'+mat.description+'</span></div>'+
       '<button type="button" class="touch-pad" id="touch-toy" aria-label="'+figure.name+'を おす。スペースキーでも おせます。">'+
-      '<span class="touch-hint">ながおしでも あそべるよ</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
+      '<span class="touch-hint">タップで ぷにっ　スワイプで のびる</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
       '<span id="toy-touch-word" class="touch-word" aria-hidden="true"></span></button>'+
       '<div class="toy-life"><meter id="toy-meter" min="0" max="'+USES+'" aria-label="スクイーズの のこり"></meter>'+
       '<strong id="toy-uses"></strong></div><p class="toy-status" id="toy-status" aria-live="polite"></p>'+
       '<div class="row-actions"><button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>'+
-      button('toy-back','てきずかん')+button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','たからばこ')+'</div>');
+      button('toy-back',premium?'もどる':'てきずかん')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','たからばこ'):'')+'</div>');
     const pad=el('touch-toy'),canvas=el('specimen'),word=el('toy-touch-word');
-    let pointer=null,origin=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
+    let pointer=null,origin=0,originY=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
+    let swiped=false, side=0, vertical=0, reach=0, rise=0, soundAt=0;
     const soft=lessMotion();
     function updateLife(used, stock) {
-      el('toy-meter').value=USES-used;
-      el('toy-uses').textContent='あと '+(USES-used)+'かい'+(stock>1?'　よび '+(stock-1)+'ぴき':'');
+      el('toy-meter').value=premium?USES:USES-used;
+      el('toy-uses').textContent=premium?'こわれない ∞':'あと '+(USES-used)+'かい'+(stock>1?'　よび '+(stock-1)+'ぴき':'');
     }
     updateLife(wear,item.stock);
-    el('toy-spare').hidden=true;
+    if(!premium)el('toy-spare').hidden=true;
+    if(premium)el('toy-status').textContent='なんどでも さわれる クリアほうしゅう。';
     function animate(now) {
       if(!pad.isConnected)return;
       const dt=Math.min(.05, Math.max(.001,(now-last)/1000));last=now;
       if (pointer!==null) {
         const warm=figure.kind==='wax' ? 1 + Math.min(1,wear/7)*.32 : 1;
-        const goal=mat.depth * (soft?.78:1) * warm;
+        const goal=(swiped?mat.depth*.20:mat.depth)*(soft?.78:1)*warm;
         nowDepth+=(goal-nowDepth)*(1-Math.exp(-mat.press*dt));
-      } else if (releaseAt>=0) nowDepth=releaseDepth(figure,(now-releaseAt)/1000,amount,soft);
+        reach+=(side-reach)*(1-Math.exp(-18*dt));
+        rise+=(vertical-rise)*(1-Math.exp(-18*dt));
+      } else if (releaseAt>=0) {
+        nowDepth=releaseDepth(figure,(now-releaseAt)/1000,amount,soft);
+        const age=(now-releaseAt)/1000;
+        const settle=Math.exp(-age*7)*(soft?1:Math.cos(age*19));
+        reach=side*settle;rise=vertical*settle;
+      }
       const broken=breakAt>=0, t=broken?Math.min(1,(now-breakAt)/(soft?290:680)):-1;
       word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':'0';
-      drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t});
-      if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<1850 && Math.abs(nowDepth)>.0006)) raf=requestAnimationFrame(animate);
+      drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t,
+        swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.max(0,nowDepth)*1.42)});
+      if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<2200 && (Math.abs(nowDepth)>.0006 || Math.abs(reach)+Math.abs(rise)>.006))) raf=requestAnimationFrame(animate);
       else {
         if(!broken) drawSpecimen(canvas,figure,{wear});
         raf=0;
@@ -107,9 +119,9 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         if(pad.isConnected && profile.settings.sound)tactileSound(audio,figure,phase,used,power);
       }).catch(()=>{});
     };
-    const press=(id,x)=>{
+    const press=(id,x,y)=>{
       if(pointer!==null||breakAt>=0)return;
-      pointer=id;origin=x;drag=0;pressAt=performance.now();releaseAt=-1;
+      pointer=id;origin=x;originY=y;drag=0;side=0;vertical=0;reach=0;rise=0;swiped=false;pressAt=performance.now();releaseAt=-1;
       word.textContent=mat.verb;
       play('press');paint();
     };
@@ -118,7 +130,12 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       pointer=null;releaseAt=performance.now();
       const t=releaseAt-pressAt;
       amount= Math.max(Math.min(1.3,nowDepth/mat.depth),Math.min(1,.50+t/150));
-      if(commit){
+      if(swiped){
+        amount*=.27;
+        if(commit && !premium)el('toy-status').textContent='スワイプは なんどでも！';
+      } else if(commit && premium){
+        play('release',0,amount);
+      } else if(commit){
         const outcome=squeeze(profile,figure.id);
         if(!outcome)return;
         wear=outcome.wear;
@@ -140,16 +157,25 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     };
     pad.addEventListener('pointerdown',e=>{
       if(pointer!==null || (e.pointerType==='mouse'&&e.button!==0))return;
-      press(e.pointerId,e.clientX);pad.setPointerCapture(e.pointerId);
+      press(e.pointerId,e.clientX,e.clientY);pad.setPointerCapture(e.pointerId);
     });
-    pad.addEventListener('pointermove',e=>{
-      if(pointer===e.pointerId) drag=Math.max(-1,Math.min(1,(e.clientX-origin)/Math.max(100,pad.clientWidth*.43)));
-    });
-    pad.addEventListener('pointerup',e=>{if(pointer===e.pointerId)lift(true);});
+    const move=e=>{
+      if(pointer!==e.pointerId)return;
+      const dx=e.clientX-origin,dy=e.clientY-originY;
+      if(!swiped&&Math.hypot(dx,dy)>11){swiped=true;word.textContent=figure.forever?'きらり！':'びよーん';play('swipe');soundAt=performance.now();}
+      drag=Math.max(-1,Math.min(1,dx/Math.max(65,pad.clientWidth*.37)));
+      if(swiped){
+        side=drag;vertical=Math.max(-1,Math.min(1,dy/Math.max(65,pad.clientHeight*.44)));
+        const now=performance.now();
+        if(now-soundAt>225 && Math.hypot(e.movementX||0,e.movementY||0)>5){play('swipe',wear,.7);soundAt=now;}
+      }
+    };
+    pad.addEventListener('pointermove',move);
+    pad.addEventListener('pointerup',e=>{if(pointer===e.pointerId){move(e);lift(true);}});
     for(const event of ['lostpointercapture','pointercancel']) pad.addEventListener(event,e=>{if(pointer===e.pointerId)lift(false);});
     pad.addEventListener('click',e=>{
       if(e.detail!==0||pointer!==null||breakAt>=0)return;
-      press('keyboard',0);setTimeout(()=>{if(pad.isConnected && pointer==='keyboard')lift(true);},108);
+      press('keyboard',0,0);setTimeout(()=>{if(pad.isConnected && pointer==='keyboard')lift(true);},108);
     });
     on('toy-sound',()=>{
       profile.settings.sound=!profile.settings.sound;save();
@@ -157,9 +183,11 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);
       if(profile.settings.sound)play('press',wear);
     });
-    on('toy-back',()=>gallery(before,figure.area));
-    on('toy-chest',()=>chest(before));
-    on('toy-spare',()=>room(figure,before));
+    on('toy-back',()=>premium?(before==='reward'?goBack(before):oldBook(before,figure.area)):gallery(before,figure.area));
+    if(!premium){
+      on('toy-chest',()=>chest(before));
+      on('toy-spare',()=>room(figure,before));
+    }
     drawSpecimen(canvas,figure,{wear});
   }
   return {chest,reveal,gallery,room};

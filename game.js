@@ -1,12 +1,15 @@
-import { cameraFor, question, spells, toys, trials, upgrades, FIELD, VIEW, worlds } from './worlds.js?v=6';
+import { cameraFor, dotGroups, question, toys, trials, FIELD, VIEW, worlds } from './worlds.js?v=7';
 import {
-  applyUpgrade, BURST_CHARGE, STUDY_CHARGE, canUpgrade, emptyEffects, learnReward, newRun, nextWave,
-  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, upgradeCost, xpGoal,
-} from './engine.js?v=6';
-import { drawToy, renderer } from './art.js?v=6';
-import { persist, readProfile } from './save.js?v=6';
-import { canOpen, openChest, stashLoot } from './treasure.js?v=6';
-import { toyRoom } from './squish-ui.js?v=6';
+  BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, newRun, nextWave,
+  FORGE_HOLD, HEAVY_CARGO, forgeStep, nextForge,
+  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
+} from './engine.js?v=7';
+import { renderer } from './art.js?v=7';
+import { persist, readProfile } from './save.js?v=7';
+import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=7';
+import { drawSpecimen } from './squish-art.js?v=7';
+import { toyRoom } from './squish-ui.js?v=7';
+import { stagePlan } from './waves.js?v=7';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -33,7 +36,8 @@ const dialog = $('dialog');
 const panel = $('panel');
 const painter = renderer(canvas, () => { needsDraw = true; }, $('minimap'));
 const mediaMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const upgradeButtons = [...document.querySelectorAll('[data-upgrade]')];
+const forgeButton=$('forge');
+let forgePress=null, forgeProgress=0;
 
 function save() {
   profile.run = run;
@@ -100,19 +104,55 @@ function readout() {
   $('burst-charge').textContent = bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE;
   $('chain').hidden = run.chain < 2;
   $('chain').textContent = run.chain + ' れんさ';
-  for (const button of upgradeButtons) {
-    const key = button.dataset.upgrade, item = upgrades[key];
-    button.disabled = mode !== 'play' || !canUpgrade(run, key);
-    button.querySelector('small').textContent = run[key] >= item.max ? 'さいきょう' : !home ? 'おしろで' : '◉ ' + upgradeCost(run, key);
-    button.setAttribute('aria-label', item.name + '。' + (run[key] >= item.max ? 'さいきょう' : 'コイン ' + upgradeCost(run, key)));
+  $('cargo-warning').hidden=run.cargo<HEAVY_CARGO || home || mode!=='play';
+  $('battle').classList.toggle('overloaded',!$('cargo-warning').hidden);
+  for(const key of ['power','friend','castle']) $('rank-'+key).textContent=run[key];
+  const next=nextForge(run);
+  forgeButton.disabled=mode!=='play'||!home||!next||run.coins<next.cost;
+  const shortName={power:'まほう',friend:'なかま',castle:'おしろ'};
+  $('forge-next').textContent=!next?'ぜんぶ さいきょう！':!home?'おしろに もどると つよくできる':
+    'つぎ：'+shortName[next.key]+'　◉ '+next.cost+(run.coins<next.cost?'（あと '+(next.cost-run.coins)+'）':'');
+}
+function stopForge() {
+  const id=forgePress;
+  forgePress=null;
+  forgeProgress=0;
+  $('forge-meter').value=0;
+  forgeButton.classList.remove('holding');
+  if(typeof id==='number' && forgeButton.hasPointerCapture(id)) forgeButton.releasePointerCapture(id);
+}
+function startForge(id) {
+  if(forgeButton.disabled||forgePress!==null||mode!=='play')return false;
+  stopInput();
+  forgePress=id;
+  forgeButton.classList.add('holding');
+  audioReady();
+  return true;
+}
+function workForge(dt) {
+  if(forgePress===null)return;
+  if(forgeButton.disabled||!inCastle(run.player)){stopForge();return;}
+  forgeProgress+=dt/FORGE_HOLD;
+  if(forgeProgress>=1){
+    const key=forgeStep(run,fx);
+    if(!key){stopForge();return;}
+    forgeProgress-=1;
+    if(forgePress==='field' && pendingTap)pendingTap.forged=true;
+    save();
+    chirp(key==='power'?[392,523,784]:key==='friend'?[440,587,698]:[330,440,660],.054);
+    readout();
+    if(forgeButton.disabled){stopForge();return;}
   }
+  $('forge-meter').value=forgeProgress;
 }
 function clearTap() {
+  if(forgePress==='field')stopForge();
   const id = pendingTap?.id;
   pendingTap = null;
   if (id !== undefined && canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
 }
 function stopInput() {
+  stopForge();
   clearTap();
   down.clear();
   if (run) stopMoving(run);
@@ -178,7 +218,7 @@ function returnToRun() {
   else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
   else {
     resume();
-    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('タップで いどう。ひろった コインは おしろへ！', 7);
+    if (run.elapsed === 0) toast(run.area===0 && run.wave===0 ? 'タップで いどう。おしろで ながおしして きょうか！' : stagePlan(run).cue,7);
   }
 }
 function startRun(area, trial = null) {
@@ -196,7 +236,7 @@ function map() {
     const locked = area > profile.unlocked;
     return '<button type="button" class="world-card" data-area="' + area + '"' + (locked ? ' disabled' : '') +
       '><img src="./assets/paw.svg" alt="" style="background:' + world.lawn + '"><strong>' + world.name +
-      '</strong><small>' + (locked ? 'まだ いけないよ' : 'あそぶ') + '</small></button>';
+      '</strong><small>' + (locked ? 'まだ いけないよ' : stagePlan({area,wave:0,trial:null}).name) + '</small></button>';
   }).join('');
   const bonus = profile.complete ? button('go-trials', 'クリアごの チャレンジ', true) : '';
   openPanel('map', heading('どこを まもる？') + '<div class="world-grid">' + cards +
@@ -243,7 +283,7 @@ function settings(before) {
   const cfg = profile.settings;
   openPanel('settings', heading('せってい') + '<div class="settings">' +
     '<label>さんすう<select id="math">' + options([['auto','ステージに あわせる'],['10','こたえが 10 まで'],['20','こたえが 20 まで']], cfg.math) + '</select></label>' +
-    '<label>なかま・おしろの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'ときどき'],[50,'はんぶん']], cfg.kanji) + '</select></label>' +
+    '<label>ラッシュ・たからばこの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'ときどき'],[50,'はんぶん']], cfg.kanji) + '</select></label>' +
     '<label>おと<select id="sound">' + options([['false','ならさない'],['true','ならす']], cfg.sound) + '</select></label>' +
     '<label>うごきの えんしゅつ<select id="motion">' + options([['system','iPadの せっていに あわせる'],['soft','ひかえめ']], cfg.motion) + '</select></label>' +
     '</div>' + button('settings-back', 'もどる', true));
@@ -270,17 +310,8 @@ function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
     '<div class="row-actions">'+button('show-enemy-book','てきずかん',true)+button('chest-from-book','たからばこ')+'</div>'+
     '<div class="settings"><label>ばしょ<select id="book-area">' + filter + '</select></label></div>' +
     '<div class="book-grid">' + tiles + '</div>' + button('book-back', 'もどる', true));
-  for (const preview of panel.querySelectorAll('[data-art]')) drawToy(preview, toys[Number(preview.dataset.art)]);
-  for (const tile of panel.querySelectorAll('[data-toy]')) {
-    let tapTimer;
-    const press = () => { clearTimeout(tapTimer); tile.classList.add('squish'); chirp([277, 392], .028); };
-    const lift = () => tile.classList.remove('squish');
-    tile.addEventListener('pointerdown', event => { tile.setPointerCapture(event.pointerId); press(); });
-    for (const event of ['pointerup','pointercancel','lostpointercapture']) tile.addEventListener(event, lift);
-    tile.addEventListener('click', event => {
-      if (event.detail === 0) { press(); tapTimer = setTimeout(lift, 220); }
-    });
-  }
+  for (const preview of panel.querySelectorAll('[data-art]')) drawSpecimen(preview,keepsake(toys[Number(preview.dataset.art)]),{tiny:true});
+  for (const tile of panel.querySelectorAll('[data-toy]')) tile.onclick=()=>toyUI.room(keepsake(toys[Number(tile.dataset.toy)]),before);
   $('book-area').onchange = event => showBook(before, Number(event.target.value));
   on('show-enemy-book',()=>toyUI.gallery(before,area));
   on('chest-from-book',()=>toyUI.chest(before));
@@ -299,15 +330,13 @@ function showLoss() {
   on('loss-title', home);
 }
 function ask(key) {
-  const allowed = key === 'continue' ? mode === 'lost'
-    : mode === 'play' && (key === 'study' ? run.study >= STUDY_CHARGE : canUpgrade(run, key));
+  const allowed = key === 'continue' ? mode === 'lost' : key==='study' && mode==='play' && run.study>=STUDY_CHARGE;
   if (!allowed) return;
   const kanjiEvery = profile.settings.kanji ? 100 / profile.settings.kanji : 0;
   const kind = key === 'study' ? (kanjiEvery && run.studyCount % kanjiEvery === 1 ? 'rush-kanji' : 'rush-math') : key;
   const quiz = question(kind, profile.settings, run.area);
   activeQuiz = { key, quiz };
-  const reward = key === 'continue' ? 'おしろを げんきに' : key === 'study' ? 'まほうラッシュ！'
-    : key === 'power' ? spells[run.power + 1] : upgrades[key].name;
+  const reward = key === 'continue' ? 'おしろを げんきに' : 'まほうラッシュ！';
   renderQuiz(reward,quiz);
 }
 function askChest(source,before) {
@@ -318,11 +347,18 @@ function askChest(source,before) {
   activeQuiz={key:'chest',quiz,source,before};
   renderQuiz('たからばこの カギ',quiz,true);
 }
+function quizQuestion(quiz) {
+  if(quiz.kind!=='math'||quiz.left>20||quiz.right>20)return '<p class="question">'+quiz.label+'</p>';
+  const operand=(n,cls)=>'<span class="math-operand '+cls+'"><span>'+n+'</span><span class="math-dots" aria-hidden="true">'+
+    dotGroups(n).map(count=>'<span class="dot-five">'+Array.from({length:5},(_,i)=>'<i class="'+(i<count?'pip filled':'pip')+'"></i>').join('')+'</span>').join('')+
+    '</span></span>';
+  return '<p class="question dot-question" aria-label="'+quiz.label+'">'+operand(quiz.left,'first')+' <span>'+quiz.op+'</span> '+operand(quiz.right,'second')+' <span>＝</span> <span>？</span></p>';
+}
 function renderQuiz(reward,quiz,bigKey=false) {
   openPanel('quiz', heading(reward,
     quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね') +
     (bigKey?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
-    '<p class="question">' + quiz.label + '</p><div class="answers">' +
+    quizQuestion(quiz)+'<div class="answers">' +
     quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
     '</div><p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', 'あとで'));
   for (const choice of panel.querySelectorAll('[data-answer]')) {
@@ -357,9 +393,8 @@ function answer(choice, text, quiz) {
   }
   const previous = { level: run.level, hp: run.hp, coins: run.coins };
   activeQuiz = null;
-  const success = key === 'continue' ? revive(run) : key === 'study' ? learnReward(run, fx, true) : applyUpgrade(run, key);
+  const success = key === 'continue' ? revive(run) : learnReward(run,fx,true);
   if (!success) { resume(); return; }
-  if (key !== 'study' && key !== 'continue') learnReward(run, fx);
   profile.correct++;
   save();
   chirp(key === 'continue' ? [523, 659, 880] : [392, 523, 659, 784, 1047], .052);
@@ -369,9 +404,8 @@ function answer(choice, text, quiz) {
   } else showUpgrade(key, previous);
 }
 function showUpgrade(key, previous) {
-  const name = key === 'study' ? 'まほうラッシュ' : key === 'power' ? spells[run.power] : upgrades[key].name;
-  const symbol = {study:'✧', power:'✦', friend:'♧', castle:'♥'}[key];
-  const benefits = [key === 'study' ? 'まほうラッシュ 16びょう' : 'まほうラッシュ 8びょう'];
+  const name='まほうラッシュ',symbol='✧';
+  const benefits=['まほうラッシュ 16びょう'];
   if (run.level > previous.level) benefits.push('Lv ' + previous.level + ' → ' + run.level);
   if (run.coins > previous.coins) benefits.push('コイン ＋' + (run.coins - previous.coins));
   if (run.hp > previous.hp) benefits.push('おしろ ＋' + (run.hp - previous.hp));
@@ -405,11 +439,14 @@ function showReward(animate = true) {
   const detail = ending ? 'もちおうと ぷるるんは、なかなおり。あたらしい チャレンジで、スクイーズを さがそう！' :
     id !== null ? toys[id].name + 'を みつけた！' : 'つぎの なみに そなえよう。';
   if (animate) chirp([523, 659, 784, 1047]);
-  openPanel('reward', heading(title, detail) + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="108" height="92" aria-hidden="true"></canvas>') +
+  openPanel('reward', heading(title, detail) + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="330" height="258" aria-hidden="true"></canvas>'+button('touch-keepsake','もらった スクイーズを さわる')) +
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
     (stashed?'<p class="reward-stash">たからコイン ＋'+stashed+'</p>':'')+
     '<div class="row-actions">' + button('reward-book', 'ずかん') + button('reward-chest', 'たからばこ') + button('reward-home', 'タイトル') + '</div>');
-  if ($('reward-art')) drawToy($('reward-art'), toys[id]);
+  if ($('reward-art')) {
+    drawSpecimen($('reward-art'), keepsake(toys[id]),{tiny:true});
+    on('touch-keepsake',()=>toyUI.room(keepsake(toys[id]),'reward'));
+  }
   on('reward-book', () => showBook('reward'));
   on('reward-chest', () => toyUI.chest('reward'));
   on('reward-next', () => {
@@ -424,7 +461,7 @@ function showReward(animate = true) {
       nextWave(run);
       fx = emptyEffects();
       save();
-      toast('');
+      toast(stagePlan(run).cue,6);
       resume();
     }
   });
@@ -445,18 +482,25 @@ function fieldPoint(event) {
   return { x: x + camera.x, y: y + camera.y };
 }
 canvas.addEventListener('pointerdown', event => {
-  if (mode !== 'play' || pendingTap || (event.pointerType === 'mouse' && event.button !== 0) || !fieldPoint(event)) return;
-  pendingTap = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+  if (mode !== 'play' || pendingTap || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  const point=fieldPoint(event);
+  if(!point)return;
+  stopForge();
+  if(inCastle(point))startForge('field');
+  pendingTap = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, forged:false };
   canvas.setPointerCapture(event.pointerId);
   audioReady();
 });
 canvas.addEventListener('pointermove', event => {
   if (pendingTap?.id !== event.pointerId) return;
-  if (Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) > 16) pendingTap.moved = true;
+  if(Math.hypot(event.clientX-pendingTap.x,event.clientY-pendingTap.y)>16){
+    pendingTap.moved=true;
+    if(forgePress==='field')stopForge();
+  }
 });
 canvas.addEventListener('pointerup', event => {
   if (pendingTap?.id !== event.pointerId) return;
-  const wasTap = !pendingTap.moved && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
+  const wasTap = !pendingTap.moved && !pendingTap.forged && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
   clearTap();
   const target = wasTap && mode === 'play' && fieldPoint(event);
   if (target) setTarget(run, target.x, target.y);
@@ -470,6 +514,7 @@ const direction = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], Arrow
 window.addEventListener('keydown', event => {
   if (mode === 'play' && event.key in direction) {
     event.preventDefault();
+    if(forgePress!==null)stopForge();
     down.add(event.key);
   }
   if (mode === 'play' && event.key === 'Escape') pause();
@@ -478,7 +523,7 @@ window.addEventListener('keyup', event => {
   if (down.delete(event.key) && !down.size) stopMoving(run);
 });
 window.addEventListener('blur', () => {
-  if (down.size || pendingTap) stopInput();
+  if (down.size || pendingTap || forgePress!==null) stopInput();
 });
 function suspend() {
   stopInput();
@@ -515,19 +560,32 @@ on('castle-home', () => {
   audioReady();
   setTarget(run, FIELD.gate.x, FIELD.gate.y + 95);
 });
-for (const node of upgradeButtons) node.onclick = () => ask(node.dataset.upgrade);
+forgeButton.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='mouse' && e.button!==0)return;
+  if(startForge(e.pointerId))forgeButton.setPointerCapture(e.pointerId);
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture']) forgeButton.addEventListener(name,e=>{if(forgePress===e.pointerId)stopForge();});
+forgeButton.addEventListener('keydown',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();if(!e.repeat)startForge('keys');}
+});
+forgeButton.addEventListener('keyup',e=>{
+  if(e.key===' '||e.key==='Enter'){e.preventDefault();if(forgePress==='keys')stopForge();}
+});
+forgeButton.addEventListener('blur',()=>{if(forgePress==='keys')stopForge();});
+forgeButton.addEventListener('contextmenu',e=>e.preventDefault());
 new ResizeObserver(redraw).observe(canvas);
 
 function frame(now) {
   const dt = lastFrame ? Math.min(.075, (now - lastFrame) / 1000) : 0;
   lastFrame = now;
   if (run && mode === 'play') {
+    workForge(dt);
     let x = 0, y = 0;
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits,
       pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
-      rush:isRush(run), cleared: run.spawned >= tally(run) && !run.enemies.length };
+      rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       if (down.size) steer(run, x, y, 1 / 60);
@@ -539,14 +597,17 @@ function frame(now) {
         before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
     if (!before.rush && isRush(run)) {
-      toast('てきの ラッシュ！ かたい てきが くるよ！',5.5);
+      toast('いまのうちに もどろう！ '+stagePlan(run).warning,5.5);
       chirp([247,310,247,391],.060);
+    }
+    if (before.spawned<stagePlan(run).build && run.spawned===stagePlan(run).build) {
+      toast('ひとやすみ。コインを ひろって おしろへ！',4.8);
     }
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
     if (before.bursts !== run.bursts) chirp([165, 247, 392, 659, 988, 1319], .059);
     if (before.deposits !== run.deposits) {
       chirp([523, 659, 784, 1047], .040);
-      if (before.deposits === 0) toast('コインを いれた！ おしろで まほうを つよく できるよ', 4);
+      if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
     } else if (run.elapsed > audioAt && (before.kills !== run.kills || before.pickups !== run.pickups)) {
       const pitch = Math.min(8, run.chain);
       chirp(before.pickups !== run.pickups ? [730 + pitch * 34, 1010 + pitch * 46] : [330 + pitch * 37, 440 + pitch * 39], .028);

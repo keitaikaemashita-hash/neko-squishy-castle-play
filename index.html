@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="6">
+<meta name="game-revision" content="7">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=6">
+<link rel="stylesheet" href="./style.css?v=7">
 </head>
 <body>
 <main id="game-shell">
@@ -34,6 +34,7 @@
       <div id="burst" class="burst" aria-label="ぷにバーストは まんたんで じどう はつどう"><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">じどう 0 / 12</span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></div>
       <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
       <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
+      <span id="cargo-warning" class="cargo-warning" role="status" hidden>コインが おもい！ おしろに もどろう！</span>
       <span id="chain" class="chain" hidden></span>
     </div>
     <header class="hud">
@@ -47,15 +48,15 @@
         <button type="button" id="book" class="button quiet">ずかん</button>
         <button type="button" id="battle-chest" class="button quiet chest-button">たからばこ</button>
       </div>
-      <div class="stats">
-        <button type="button" data-upgrade="power" class="upgrade power"><span class="upgrade-icon" aria-hidden="true">✦</span><span>まほう</span><small></small></button>
-        <button type="button" data-upgrade="friend" class="upgrade friend"><span class="upgrade-icon" aria-hidden="true">♧</span><span>なかま</span><small></small></button>
-        <button type="button" data-upgrade="castle" class="upgrade castle"><span class="upgrade-icon" aria-hidden="true">♥</span><span>おしろ</span><small></small></button>
+      <div class="forge-card">
+        <div class="forge-ranks" aria-label="いまの つよさ"><span>✦ まほう <strong id="rank-power">0</strong></span><span>♧ なかま <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
+        <button type="button" id="forge" class="button forge"><strong>ながく おして きょうか</strong><small id="forge-next"></small>
+        <progress id="forge-meter" max="1" value="0" aria-label="ながく おす メーター"></progress></button>
       </div>
     </aside>
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=6"></script>
+<script type="module" src="./game.js?v=7"></script>
 </body>
 </html>

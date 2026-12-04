@@ -1,5 +1,5 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=6';
-import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=6';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=7';
+import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=7';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
