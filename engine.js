@@ -1,4 +1,4 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=5';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=6';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -41,7 +41,7 @@ export function newRun(area, trial = null, seed = Date.now()) {
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
-    arena: 4, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
+    arena: 4, treasurePaid: -1, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
@@ -101,29 +101,35 @@ export function stopMoving(run) {
   run.player.tx = run.player.x;
   run.player.ty = run.player.y;
 }
+export const rushStart = run => Math.ceil(tally(run) * .77);
+export const isRush = run => run.spawned >= rushStart(run);
 export function tally(run) {
-  const opening = [264, 330, 374];
-  const trial = [350, 413, 475];
+  const opening = [284, 356, 407];
+  const trial = [380, 448, 506];
   return run.trial === null ? opening[run.wave] + run.area * 7 : trial[run.wave];
 }
 function isOpening(run, index) {
   return run.trial === null && run.wave === 0 && index < 22;
 }
-function chooseType(run, amount) {
-  if (run.wave === 2 && !run.bossSpawned && run.spawned >= Math.floor(amount * .70)) return 'boss';
+function chooseType(run, amount, rush) {
+  if (run.wave === 2 && !run.bossSpawned && run.spawned >= Math.floor(amount * .83)) return 'boss';
+  if (rush) {
+    const pattern = ['guard','dash','dash','jelly','guard','twin','dash','jelly','guard','dash','twin'];
+    return pattern[(run.spawned + run.area + run.wave * 2) % pattern.length];
+  }
   if (isOpening(run, run.spawned)) return run.spawned % 7 === 3 ? 'dash' : 'jelly';
   if (run.trial === 0 && run.spawned % 3 !== 0) return 'dash';
   const lineup = worlds[run.area].lineup;
   return lineup[Math.floor(random(run) * lineup.length)];
 }
-function spawn(run, type, x, y, elite = false) {
+function spawn(run, type, x, y, elite = false, rush = false) {
   const spec = TYPES[type];
   const boss = type === 'boss';
   if (boss) run.bossSpawned = true;
-  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? 40 : 0);
+  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? 40 : 0) + (rush ? boss ? 80 + 10 * run.area : elite ? 7 + 6 * run.area : 2 + run.wave * 2 : 0);
   run.enemies.push({
-    id: ++run.serial, x, y, type, elite, hp, max: hp, radius: spec.radius * (elite ? 1.60 : 1.16),
-    speed: spec.speed * (run.trial === 0 ? 1.16 : 1),
+    id: ++run.serial, x, y, type, elite, rush, hp, max: hp, radius: spec.radius * (elite ? 1.60 : 1.16),
+    speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? 1.10 : 1),
     attackAt: 0, hit: 0, stage: 0, cue: 0,
   });
 }
@@ -134,21 +140,23 @@ function waveSpawns(run) {
   if (run.waveTime < run.spawnAt) return;
   const first = isOpening(run, run.spawned);
   const openingPace = run.trial === null && run.wave === 0 && run.spawned < 53;
-  const group = run.spawned === 0 ? 14 : 9 + (run.spawned % 5 === 0 ? 2 : 0);
+  const rush = isRush(run);
+  const group = run.spawned === 0 ? 14 : rush ? 12 + run.wave + Math.min(5,run.area) + (run.trial === null ? 0 : 2) : 9 + (run.spawned % 5 === 0 ? 2 : 0);
   const front = (Math.floor(run.spawned / 21) + run.wave + run.area) % 4;
   for (let i = 0; i < group && run.spawned < total; i++) {
-    const side = run.spawned === 0 || first ? [0, 2, 1, 3][i % 4] : (front + [0, 0, 0, 1, 3, 0, 2, 1, 3, 0, 2][i]) % 4;
-    const type = chooseType(run, total);
-    const elite = !first && type !== 'boss' && run.spawned % 28 === 21;
-    const spread = (random(run) - .5) * (first ? 180 : 385);
-    const edge = first ? 353 + i * 14 + random(run) * 78 : 590 + random(run) * 150;
+    const side = run.spawned === 0 || first ? [0, 2, 1, 3][i % 4] : (front + (rush ? [0,1,2,3,0,2,1,3,0,1,3,2] : [0,0,0,1,3,0,2,1,3,0,2])[i % (rush ? 12 : 11)]) % 4;
+    const family = chooseType(run, total, rush);
+    const type = rush && i === 0 && family !== 'boss' ? 'guard' : family;
+    const elite = !first && type !== 'boss' && (rush ? type === 'guard' && (i === 0 || run.area >= 2 && i % 3 !== 1) : run.spawned % 28 === 21);
+    const spread = (random(run) - .5) * (first ? 180 : rush ? 330 : 385);
+    const edge = first ? 353 + i * 14 + random(run) * 78 : (rush ? 530 : 590) + random(run) * (rush ? 155 : 150);
     const x = side === 1 ? gate.x + edge : side === 3 ? gate.x - edge : gate.x + spread;
     const y = side === 2 ? gate.y + edge : side === 0 ? gate.y - edge : gate.y + spread;
-    spawn(run, type, x, y, elite);
+    spawn(run, type, x, y, elite, rush);
     run.spawned++;
   }
   const interval = run.trial === null ? [4.7, 4.55, 4.4][run.wave] : [4.7, 4.5, 4.3][run.wave];
-  run.spawnAt = run.waveTime + (first ? 4.50 : openingPace ? 5.5 : interval * (.83 + random(run) * .29));
+  run.spawnAt = run.waveTime + (first ? 4.50 : openingPace ? 5.5 : rush ? 4.0 - Math.min(5,run.area)*.095 + .35 * random(run) : interval * (.83 + random(run) * .29));
 }
 export function friendSpot(index, guard = false) {
   const angle = (index * 2 / 3 + (guard ? .17 : 1.17)) * Math.PI;

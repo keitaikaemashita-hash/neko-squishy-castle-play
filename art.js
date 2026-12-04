@@ -1,5 +1,5 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=5';
-import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=5';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=6';
+import { HOME_RADIUS, fortRank, friendSpot } from './engine.js?v=6';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -290,6 +290,13 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
     ctx.lineWidth = 3;
     ellipse(ctx, x, y + size * .14, size * .43, size * .15, null, '#fff4a5');
     star(ctx, x, y - size * .70, 9, '#ffe69c', plum, 4);
+  }
+  if (enemy.rush && enemy.elite) {
+    const r=radius*.77;
+    ctx.lineWidth=2.4;
+    ellipse(ctx,x,y-size*.14,r,r*.54,null,'#ffecad');
+    star(ctx,x-r*.8,y+size*.14,7,'#f8d092','#9a486b',4);
+    star(ctx,x+r*.8,y+size*.14,7,'#f8d092','#9a486b',4);
   }
   if (type === 'twin') {
     for (const side of [-1, 1]) ellipse(ctx, x + side * radius * .65, y + 3, 5, 5, '#ffdb95', plum);

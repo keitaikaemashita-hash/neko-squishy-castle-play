@@ -1,10 +1,12 @@
-import { cameraFor, question, spells, toys, trials, upgrades, FIELD, VIEW, worlds } from './worlds.js?v=5';
+import { cameraFor, question, spells, toys, trials, upgrades, FIELD, VIEW, worlds } from './worlds.js?v=6';
 import {
   applyUpgrade, BURST_CHARGE, STUDY_CHARGE, canUpgrade, emptyEffects, learnReward, newRun, nextWave,
-  FORT_THRESHOLDS, fortRank, inCastle, revive, rewardId, setTarget, steer, stopMoving, tally, tick, upgradeCost, xpGoal,
-} from './engine.js?v=5';
-import { drawToy, renderer } from './art.js?v=5';
-import { persist, readProfile } from './save.js?v=5';
+  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, upgradeCost, xpGoal,
+} from './engine.js?v=6';
+import { drawToy, renderer } from './art.js?v=6';
+import { persist, readProfile } from './save.js?v=6';
+import { canOpen, openChest, stashLoot } from './treasure.js?v=6';
+import { toyRoom } from './squish-ui.js?v=6';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -66,6 +68,9 @@ function readout() {
   if (!run) return;
   $('world-name').textContent = worlds[run.area].name;
   $('wave').textContent = 'なみ ' + (run.wave + 1) + ' / 3';
+  $('wave').classList.toggle('wave-rush',isRush(run));
+  $('wave').setAttribute('aria-label',$('wave').textContent+(isRush(run)?'　てきの ラッシュ！':''));
+  $('battle-chest').classList.toggle('available',canOpen(profile,run,'battle'));
   $('hp').max = run.maxHp;
   $('hp').value = run.hp;
   $('hp-label').textContent = Math.ceil(run.hp);
@@ -133,6 +138,7 @@ function closePanel() {
 function openPanel(state, inner) {
   stopInput();
   mode = state;
+  dialog.dataset.mode = state;
   panel.innerHTML = inner;
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
@@ -261,6 +267,7 @@ function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
       'を ぷにぷにする">' + content + '</button>' : '<div class="toy-card locked">' + content + '</div>';
   }).join('');
   openPanel('book', heading('スクイーズ ずかん', profile.collection.length + ' / ' + toys.length + '　さわって ぷにぷに！') +
+    '<div class="row-actions">'+button('show-enemy-book','てきずかん',true)+button('chest-from-book','たからばこ')+'</div>'+
     '<div class="settings"><label>ばしょ<select id="book-area">' + filter + '</select></label></div>' +
     '<div class="book-grid">' + tiles + '</div>' + button('book-back', 'もどる', true));
   for (const preview of panel.querySelectorAll('[data-art]')) drawToy(preview, toys[Number(preview.dataset.art)]);
@@ -275,6 +282,8 @@ function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
     });
   }
   $('book-area').onchange = event => showBook(before, Number(event.target.value));
+  on('show-enemy-book',()=>toyUI.gallery(before,area));
+  on('chest-from-book',()=>toyUI.chest(before));
   on('book-back', () => {
     if (before === 'play') resume();
     else if (before === 'reward') showReward(false);
@@ -299,8 +308,20 @@ function ask(key) {
   activeQuiz = { key, quiz };
   const reward = key === 'continue' ? 'おしろを げんきに' : key === 'study' ? 'まほうラッシュ！'
     : key === 'power' ? spells[run.power + 1] : upgrades[key].name;
+  renderQuiz(reward,quiz);
+}
+function askChest(source,before) {
+  if(mode!=='chest' || !canOpen(profile,run,source))return;
+  const kanjiEvery=profile.settings.kanji ? 100/profile.settings.kanji : 0;
+  const kind=kanjiEvery && profile.treasure.opened%kanjiEvery===1 ? 'chest-kanji' : 'chest-math';
+  const quiz=question(kind,profile.settings,run?.area??profile.unlocked);
+  activeQuiz={key:'chest',quiz,source,before};
+  renderQuiz('たからばこの カギ',quiz,true);
+}
+function renderQuiz(reward,quiz,bigKey=false) {
   openPanel('quiz', heading(reward,
     quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね') +
+    (bigKey?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
     '<p class="question">' + quiz.label + '</p><div class="answers">' +
     quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
     '</div><p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', 'あとで'));
@@ -310,9 +331,10 @@ function ask(key) {
   on('quiz-back', leaveQuiz);
 }
 function leaveQuiz() {
-  const key = activeQuiz?.key;
+  const pending=activeQuiz;
   activeQuiz = null;
-  if (key === 'continue') showLoss();
+  if(pending?.key==='chest') toyUI.chest(pending.before);
+  else if (pending?.key === 'continue') showLoss();
   else resume();
 }
 function answer(choice, text, quiz) {
@@ -323,7 +345,16 @@ function answer(choice, text, quiz) {
     panel.querySelector('[data-answer]:not([disabled])')?.focus();
     return;
   }
-  const { key } = activeQuiz;
+  const { key, source, before } = activeQuiz;
+  if(key==='chest') {
+    activeQuiz=null;
+    const figure=openChest(profile,run,source);
+    if(!figure){toyUI.chest(before);return;}
+    profile.correct++;
+    save();audioReady();chirp([349,523,659,784,1175],.043);
+    toyUI.reveal(figure,before);
+    return;
+  }
   const previous = { level: run.level, hp: run.hp, coins: run.coins };
   activeQuiz = null;
   const success = key === 'continue' ? revive(run) : key === 'study' ? learnReward(run, fx, true) : applyUpgrade(run, key);
@@ -355,6 +386,7 @@ function showUpgrade(key, previous) {
   on('reveal-next', resume);
 }
 function acceptReward() {
+  const stashed=stashLoot(profile,run);
   const id = rewardId(run);
   if (id !== null && !profile.collection.includes(id)) profile.collection.push(id);
   if (run.outcome === 'finish' && run.trial === null) {
@@ -362,9 +394,10 @@ function acceptReward() {
     if (run.area === worlds.length - 1) profile.complete = true;
   }
   save();
+  return stashed;
 }
 function showReward(animate = true) {
-  acceptReward();
+  const stashed=acceptReward();
   const id = rewardId(run);
   const cleared = run.outcome === 'finish';
   const ending = cleared && run.trial === null && run.area === worlds.length - 1;
@@ -374,9 +407,11 @@ function showReward(animate = true) {
   if (animate) chirp([523, 659, 784, 1047]);
   openPanel('reward', heading(title, detail) + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="108" height="92" aria-hidden="true"></canvas>') +
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
-    '<div class="row-actions">' + button('reward-book', 'ずかん') + button('reward-home', 'タイトル') + '</div>');
+    (stashed?'<p class="reward-stash">たからコイン ＋'+stashed+'</p>':'')+
+    '<div class="row-actions">' + button('reward-book', 'ずかん') + button('reward-chest', 'たからばこ') + button('reward-home', 'タイトル') + '</div>');
   if ($('reward-art')) drawToy($('reward-art'), toys[id]);
   on('reward-book', () => showBook('reward'));
+  on('reward-chest', () => toyUI.chest('reward'));
   on('reward-next', () => {
     if (cleared) {
       const previousArea = run.area, previousTrial = run.trial;
@@ -458,10 +493,17 @@ dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (mode === 'quiz') leaveQuiz();
   else if (mode === 'pause' || mode === 'reveal') resume();
-  else panel.querySelector('#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+  else panel.querySelector('#toy-back,#gallery-back,#chest-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+});
+const toyUI=toyRoom({
+  profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:showBook,askChest,lessMotion:halfMotion,
+  soundReady:()=>{audioReady();return audio;},
+  goBack:before=>{if(before==='play')resume();else if(before==='reward')showReward(false);else home();},
 });
 on('start', () => { audioReady(); run ? returnToRun() : profile.collection.length || profile.unlocked ? map() : startRun(0); });
-on('title-book', () => showBook('title'));
+on('title-book', () => toyUI.gallery('title'));
+on('title-chest', () => toyUI.chest('title'));
+on('battle-chest', () => toyUI.chest('play'));
 on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
@@ -485,7 +527,7 @@ function frame(now) {
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits,
       pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
-      cleared: run.spawned >= tally(run) && !run.enemies.length };
+      rush:isRush(run), cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       if (down.size) steer(run, x, y, 1 / 60);
@@ -493,9 +535,13 @@ function frame(now) {
       lag -= 1 / 60;
     }
     if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge ||
-        before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
+        before.rush !== isRush(run) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
         before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
+    if (!before.rush && isRush(run)) {
+      toast('てきの ラッシュ！ かたい てきが くるよ！',5.5);
+      chirp([247,310,247,391],.060);
+    }
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
     if (before.bursts !== run.bursts) chirp([165, 247, 392, 659, 988, 1319], .059);
     if (before.deposits !== run.deposits) {

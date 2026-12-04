@@ -1,9 +1,11 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=5';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=5';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=6';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=6';
+
+import { cleanTreasure, treasureState } from './treasure.js?v=6';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
-  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, run: null,
+  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, run: null, treasure: treasureState(),
   settings: { math: 'auto', kanji: 25, sound: false, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -13,7 +15,10 @@ const validItems = (items, check) => Array.isArray(items) && items.length < 400 
 const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
 function upgradeArena(run) {
-  if (run.arena === 4) return run;
+  if (run.arena === 4) {
+    run.treasurePaid = Number.isInteger(run.treasurePaid) && run.treasurePaid >= -1 && run.treasurePaid <= run.wave ? run.treasurePaid : -1;
+    return run;
+  }
   const dims = run.arena === 3 ? [1040,1127,520,957] : run.arena === 2 ? [780,845,390,718] : [600,650,300,552];
   const [w, h, x0, y0] = dims;
   // Preserve the army and wave; place the old battlefield on the north side of the new fort.
@@ -27,7 +32,7 @@ function upgradeArena(run) {
   for (const coin of run.drops) { convert(coin); coin.age = Math.min(22, coin.age); }
   const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
   return Object.assign(run, {
-    arena: 4, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
+    arena: 4, treasurePaid: -1, charge: run.charge ?? 0, chain: run.chain ?? 0, chainUntil: run.chainUntil ?? 0,
     bossSpawned: run.bossSpawned ?? (run.wave === 2 && run.spawned > Math.floor(oldTotal * .70)),
     level: run.level ?? Math.min(MAX_LEVEL, 1 + Math.floor(run.kills / 32)), xp: run.xp ?? 0,
     study: run.study ?? STUDY_CHARGE, studyCount: run.studyCount ?? 0, blessing: run.blessing ?? 0, spellAt: run.spellAt ?? 0,
@@ -67,6 +72,7 @@ export function readProfile(storage) {
       if (Array.isArray(source.collection)) profile.collection = [...new Set(source.collection.filter(id => validInt(id, 0, toys.length - 1)))];
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
+      profile.treasure = cleanTreasure(source.treasure);
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
       if (validRun(source.run)) profile.run = upgradeArena(source.run);
       const cfg = source.settings;

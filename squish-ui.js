@@ -1,0 +1,166 @@
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=6';
+import { canOpen, chestPool, materials, specimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=6';
+
+export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
+  const el=id=>document.getElementById(id);
+  function chest(before) {
+    const run=getRun(), inBattle=before==='play';
+    const isFull=!chestPool(profile).length;
+    const battlefield=inBattle && run ? '<div class="chest-wallet"><span>おしろの コイン</span><strong>'+run.coins+'</strong></div>' : '';
+    const buttons=(inBattle ? '<button type="button" class="button primary" id="open-battle-chest"'+(canOpen(profile,run,'battle')?'':' disabled')+'>おしろの コインで あける</button>' : '') +
+      '<button type="button" class="button '+(inBattle?'quiet':'primary')+'" id="open-coin-chest"'+(canOpen(profile,run,'treasure')?'':' disabled')+'>たからコインで あける</button>';
+    const tip=isFull?'いれものが いっぱい。スクイーズで あそぼう。':inBattle && !canOpen(profile,run,'battle')
+      ?'おしろで、コイン 20まいから。なみを クリアすると、たからコインも たまるよ。'
+      :'もんだいに こたえると カギが あくよ。かならず 1ぴき でてくる！';
+    openPanel('chest',heading('ぷにぷに たからばこ',tip)+
+      '<div class="chest-hero" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div></div>'+
+      '<div class="chest-coins">'+battlefield+'<div class="chest-wallet"><span>たからコイン</span><strong>'+profile.treasure.coins+'</strong></div></div>'+
+      '<p class="chest-cost">1かい '+TREASURE_COST+' まい</p><div class="row-actions chest-actions">'+buttons+'</div>'+
+      '<div class="row-actions">'+button('enemy-from-chest','てきずかん')+button('chest-back','もどる')+'</div>');
+    if(inBattle) on('open-battle-chest',()=>askChest('battle',before));
+    on('open-coin-chest',()=>askChest('treasure',before));
+    on('enemy-from-chest',()=>gallery(before));
+    on('chest-back',()=>goBack(before));
+  }
+  function reveal(figure,before) {
+    const {name,description}=materials[figure.kind];
+    openPanel('chest-reveal',
+      '<div class="chest-unlock'+(lessMotion()?' calm':'')+'">'+heading(figure.name+' を みつけた！',name+'　'+description)+
+      '<div class="chest-hero chest-open" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div>'+
+      '<canvas id="chest-figure" width="440" height="330"></canvas></div></div>'+
+      '<div class="row-actions">'+button('touch-found','さわって みる',true)+button('chest-back','もどる')+'</div>');
+    drawSpecimen(el('chest-figure'),figure,{tiny:true});
+    on('touch-found',()=>room(figure,before));
+    on('chest-back',()=>goBack(before));
+  }
+  function gallery(before,area=Math.min(getRun()?.area??specimens.find(f=>profile.treasure.items[f.id]?.stock)?.area??0,profile.unlocked)) {
+    const owned=Object.keys(profile.treasure.items).length;
+    const columns=specimens.filter(f=>f.area===area);
+    const options=Array.from({length:6},(_,a)=>specimens[a*6]).map((f,i)=>'<option value="'+i+'"'+(i===area?' selected':'')+'>'+f.place+'</option>').join('');
+    const tiles=columns.map(f=>{
+      const item=profile.treasure.items[f.id];
+      const mark=item?.stock ? 'のこり '+(USES-item.wear)+'かい'+(item.stock>1?'　＋'+(item.stock-1)+'ぴき':'')
+        : item ? 'また たからばこで' : 'まだ みつけていない';
+      return (item?.stock?'<button type="button" class="spec-card" data-specimen="'+f.id+'">':'<div class="spec-card empty">')+
+        '<canvas width="200" height="166" data-spec-art="'+f.id+'" aria-hidden="true"></canvas><strong>'+(item?f.name:'？？？')+
+        '</strong><span>'+(item?materials[f.kind].name:'　')+'</span><small>'+mark+'</small>'+(item?.stock?'</button>':'</div>');
+    }).join('');
+    openPanel('enemy-book',heading('てきずかん','みつけた てき '+owned+' / '+specimens.length+'　きになる てきを さわろう。')+
+      '<div class="row-actions">'+button('show-old-book','スクイーズずかん')+button('gallery-chest','たからばこ',true)+'</div>'+
+      '<div class="settings"><label>ばしょ<select id="enemy-area">'+options+'</select></label></div>'+
+      '<div class="spec-grid">'+tiles+'</div>'+button('gallery-back','もどる'));
+    for(const preview of el('panel').querySelectorAll('[data-spec-art]')) {
+      const f=specimens[Number(preview.dataset.specArt)];
+      drawSpecimen(preview,f,{tiny:true,wear:profile.treasure.items[f.id]?.wear??0});
+    }
+    for(const tile of el('panel').querySelectorAll('[data-specimen]')) tile.onclick=()=>room(specimens[Number(tile.dataset.specimen)],before);
+    el('enemy-area').onchange=e=>gallery(before,Number(e.target.value));
+    on('show-old-book',()=>oldBook(before,area));
+    on('gallery-chest',()=>chest(before));
+    on('gallery-back',()=>goBack(before));
+  }
+  function room(figure,before) {
+    const item=profile.treasure.items[figure.id];
+    if(!item?.stock)return gallery(before,figure.area);
+    const mat=materials[figure.kind];
+    openPanel('squish-room',heading(figure.name)+
+      '<div class="toy-label"><span class="toy-material">'+figure.family+' ・ '+mat.name+'</span><span class="muted">'+mat.description+'</span></div>'+
+      '<button type="button" class="touch-pad" id="touch-toy" aria-label="'+figure.name+'を おす。スペースキーでも おせます。">'+
+      '<span class="touch-hint">ながおしでも あそべるよ</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
+      '<span id="toy-touch-word" class="touch-word" aria-hidden="true"></span></button>'+
+      '<div class="toy-life"><meter id="toy-meter" min="0" max="'+USES+'" aria-label="スクイーズの のこり"></meter>'+
+      '<strong id="toy-uses"></strong></div><p class="toy-status" id="toy-status" aria-live="polite"></p>'+
+      '<div class="row-actions"><button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>'+
+      button('toy-back','てきずかん')+button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','たからばこ')+'</div>');
+    const pad=el('touch-toy'),canvas=el('specimen'),word=el('toy-touch-word');
+    let pointer=null,origin=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
+    const soft=lessMotion();
+    function updateLife(used, stock) {
+      el('toy-meter').value=USES-used;
+      el('toy-uses').textContent='あと '+(USES-used)+'かい'+(stock>1?'　よび '+(stock-1)+'ぴき':'');
+    }
+    updateLife(wear,item.stock);
+    el('toy-spare').hidden=true;
+    function animate(now) {
+      if(!pad.isConnected)return;
+      const dt=Math.min(.05, Math.max(.001,(now-last)/1000));last=now;
+      if (pointer!==null) {
+        const warm=figure.kind==='wax' ? 1 + Math.min(1,wear/7)*.32 : 1;
+        const goal=mat.depth * (soft?.78:1) * warm;
+        nowDepth+=(goal-nowDepth)*(1-Math.exp(-mat.press*dt));
+      } else if (releaseAt>=0) nowDepth=releaseDepth(figure,(now-releaseAt)/1000,amount,soft);
+      const broken=breakAt>=0, t=broken?Math.min(1,(now-breakAt)/(soft?290:680)):-1;
+      word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':'0';
+      drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t});
+      if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<1850 && Math.abs(nowDepth)>.0006)) raf=requestAnimationFrame(animate);
+      else {
+        if(!broken) drawSpecimen(canvas,figure,{wear});
+        raf=0;
+      }
+    }
+    const paint=()=>{ if(!raf){last=performance.now();raf=requestAnimationFrame(animate);} };
+    const play=(phase,used=wear,power=1)=>{
+      if(!profile.settings.sound)return;
+      const audio=soundReady();
+      if(audio?.state==='running')tactileSound(audio,figure,phase,used,power);
+      else if(audio?.state==='suspended') void audio.resume().then(()=>{
+        if(pad.isConnected && profile.settings.sound)tactileSound(audio,figure,phase,used,power);
+      }).catch(()=>{});
+    };
+    const press=(id,x)=>{
+      if(pointer!==null||breakAt>=0)return;
+      pointer=id;origin=x;drag=0;pressAt=performance.now();releaseAt=-1;
+      word.textContent=mat.verb;
+      play('press');paint();
+    };
+    const lift=(commit)=>{
+      if(pointer===null)return;
+      pointer=null;releaseAt=performance.now();
+      const t=releaseAt-pressAt;
+      amount= Math.max(Math.min(1.3,nowDepth/mat.depth),Math.min(1,.50+t/150));
+      if(commit){
+        const outcome=squeeze(profile,figure.id);
+        if(!outcome)return;
+        wear=outcome.wear;
+        updateLife(wear,outcome.stock);
+        save();
+        if(outcome.cracked){
+          play('break',wear);breakAt=releaseAt;pad.disabled=true;
+          word.textContent=figure.kind==='wax'||figure.kind==='hard'?'ぱきん！':'ぱふっ！';
+          el('toy-status').textContent=outcome.stock?'われた！ よびの 1ぴきは まだ さわれるよ。':'われた！ ずかんには のこるよ。';
+          el('toy-spare').hidden=!outcome.stock;
+          (outcome.stock?el('toy-spare'):el('toy-back')).focus({preventScroll:true});
+        } else {
+          play('release',wear,amount);
+          el('toy-status').textContent=wear===9?'つぎで われそう！':figure.kind==='wax'?'ヒビが はいった！':'';
+        }
+      }
+      // The last animation frame might have been throttled during a short pointer gesture.
+      paint();
+    };
+    pad.addEventListener('pointerdown',e=>{
+      if(pointer!==null || (e.pointerType==='mouse'&&e.button!==0))return;
+      press(e.pointerId,e.clientX);pad.setPointerCapture(e.pointerId);
+    });
+    pad.addEventListener('pointermove',e=>{
+      if(pointer===e.pointerId) drag=Math.max(-1,Math.min(1,(e.clientX-origin)/Math.max(100,pad.clientWidth*.43)));
+    });
+    pad.addEventListener('pointerup',e=>{if(pointer===e.pointerId)lift(true);});
+    for(const event of ['lostpointercapture','pointercancel']) pad.addEventListener(event,e=>{if(pointer===e.pointerId)lift(false);});
+    pad.addEventListener('click',e=>{
+      if(e.detail!==0||pointer!==null||breakAt>=0)return;
+      press('keyboard',0);setTimeout(()=>{if(pad.isConnected && pointer==='keyboard')lift(true);},108);
+    });
+    on('toy-sound',()=>{
+      profile.settings.sound=!profile.settings.sound;save();
+      el('toy-sound').textContent='おと '+(profile.settings.sound?'オン':'オフ');
+      el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);
+      if(profile.settings.sound)play('press',wear);
+    });
+    on('toy-back',()=>gallery(before,figure.area));
+    on('toy-chest',()=>chest(before));
+    on('toy-spare',()=>room(figure,before));
+    drawSpecimen(canvas,figure,{wear});
+  }
+  return {chest,reveal,gallery,room};
+}

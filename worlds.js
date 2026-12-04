@@ -57,7 +57,7 @@ export function shuffle(items, rng) {
 }
 export function question(kind, settings, area, rng = Math.random) {
   const int = (min, max) => min + Math.floor(rng() * (max - min + 1));
-  if (kind === 'rush-kanji' || ((kind === 'friend' || kind === 'castle') && rng() < settings.kanji / 100)) {
+  if (kind === 'rush-kanji' || kind === 'chest-kanji' || ((kind === 'friend' || kind === 'castle') && rng() < settings.kanji / 100)) {
     const [label, correct, ...wrong] = kanji[int(0, kanji.length - 1)];
     return { label, correct, options: shuffle([correct, ...wrong], rng), kind: 'kanji' };
   }

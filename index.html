@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="5">
+<meta name="game-revision" content="6">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=5">
+<link rel="stylesheet" href="./style.css?v=6">
 </head>
 <body>
 <main id="game-shell">
@@ -21,6 +21,7 @@
       <button type="button" class="button primary start-button" id="start">あそぶ <span aria-hidden="true">›</span></button>
       <div class="landing-actions">
         <button type="button" class="button quiet" id="title-book">ずかん</button>
+        <button type="button" class="button quiet chest-button" id="title-chest">たからばこ</button>
         <button type="button" class="button quiet" id="title-settings">せってい</button>
       </div>
     </div>
@@ -44,6 +45,7 @@
       <div class="game-actions">
         <button type="button" id="pause" class="button quiet">いちじていし</button>
         <button type="button" id="book" class="button quiet">ずかん</button>
+        <button type="button" id="battle-chest" class="button quiet chest-button">たからばこ</button>
       </div>
       <div class="stats">
         <button type="button" data-upgrade="power" class="upgrade power"><span class="upgrade-icon" aria-hidden="true">✦</span><span>まほう</span><small></small></button>
@@ -54,6 +56,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=5"></script>
+<script type="module" src="./game.js?v=6"></script>
 </body>
 </html>
