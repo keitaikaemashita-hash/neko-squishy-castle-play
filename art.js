@@ -1,5 +1,5 @@
-import { FIELD, worlds } from './worlds.js';
-import { friendSpot } from './engine.js';
+import { FIELD, worlds } from './worlds.js?v=2';
+import { BURST_CHARGE, BURST_RADIUS, friendSpot } from './engine.js?v=2';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -173,7 +173,7 @@ function coin(ctx, x, y, width, time) {
   ellipse(ctx, x, y - 2, width * squish, width, '#ffd773', '#9e633a');
   ellipse(ctx, x, y - 2, width * .59 * squish, width * .64, '#ffeaa8', '#e5a750');
 }
-function scenery(ctx, area) {
+function scenery(ctx, area, width = 600, height = 650) {
   const world = worlds[area];
   ctx.fillStyle = tone(ctx, world.sky, world.lawn, 0, 155);
   ctx.fillRect(0, 0, width, height);
@@ -269,6 +269,62 @@ function castle(ctx, area, danger) {
   stroke(ctx,[[300,584],[300,625]],'#a56883',2);
   star(ctx,300,566,10,'#f6c46e','#b17b60',4);
 }
+const spriteTiles = { hero: 0, friend: 1, jelly: 2, dash: 3, guard: 4, boss: 5, twin: 3, mini: 2 };
+const CELL = 192;
+function blit(ctx, atlas, kind, x, y, size, phase = 0, squash = 0) {
+  const index = spriteTiles[kind], sx = (index % 3) * CELL, sy = Math.floor(index / 3) * CELL;
+  ellipse(ctx, x, y + size * .15, size * .33, size * .105, '#36283d40');
+  const w = size * (1 + squash), h = size / (1 + squash);
+  ctx.drawImage(atlas, sx, sy, CELL, CELL, x - w / 2, y + size * .21 - h + phase, w, h);
+}
+function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
+  const { x, y, type, radius } = enemy;
+  const size = radius * (type === 'boss' ? 3.06 : 2.62);
+  if (enemy.cue > 0) {
+    ctx.lineWidth = 3.5;
+    ellipse(ctx, x, y - size * .1, size * .42, size * .42, null, '#fff4be');
+  }
+  const squash = soft ? 0 : Math.sin(time * 10 + enemy.id) * .06 + Math.max(0, enemy.hit) * .93;
+  blit(ctx, atlas, type, x, y, size, soft ? 0 : Math.sin(time * 8 + enemy.id) * 2, squash);
+  if (type === 'twin') {
+    for (const side of [-1, 1]) ellipse(ctx, x + side * radius * .65, y + 3, 5, 5, '#ffdb95', plum);
+  }
+  if (type === 'boss' && area > 0) {
+    ctx.lineWidth = 1.4;
+    star(ctx, x, y - size * .59, 8.5, colors[area], '#fff2cd', 4);
+  }
+  if (enemy.hp !== enemy.max || type === 'boss') {
+    const w = type === 'boss' ? 103 : radius * 1.6;
+    box(ctx, x - w / 2, y + size * .19, w, 5, 3, '#583955d9');
+    if (enemy.hp > 0) box(ctx, x - w / 2, y + size * .19, w * enemy.hp / enemy.max, 5, 3, '#ffe594');
+  }
+}
+function drawBurst(ctx, effects, run, soft) {
+  const available = run.charge >= BURST_CHARGE;
+  if (available) {
+    ctx.save();
+    ctx.setLineDash([5, 12]);
+    ctx.lineWidth = 1.85;
+    ellipse(ctx, run.player.x, run.player.y, BURST_RADIUS, BURST_RADIUS, null, '#fff2c4bd');
+    ctx.restore();
+  }
+  for (const ring of effects.rings) {
+    const progress = 1 - ring.life / .55;
+    const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2) + 5;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ring.life * 3);
+    ctx.lineWidth = soft ? 3 : 7;
+    ellipse(ctx, ring.x, ring.y, r, r, '#eca2e12c', '#ffe2a6');
+    if (!soft) {
+      for (let i = 0; i < 12; i++) {
+        const a = i * TWO_PI / 12 + progress * .4;
+        star(ctx, ring.x + Math.cos(a) * r, ring.y + Math.sin(a) * r, 8 + i % 3, '#fff3cf', '#9f588a', 4);
+      }
+    }
+    ctx.restore();
+  }
+}
+
 export function renderer(canvas, invalidate) {
   const ctx = canvas.getContext('2d');
   const landscape = document.createElement('canvas');
@@ -282,7 +338,15 @@ export function renderer(canvas, invalidate) {
     painted = -1;
     invalidate();
   }, { once: true });
-  garden.src = new URL('./assets/garden.webp', import.meta.url).href;
+  garden.src = new URL('./assets/garden-v2.webp', import.meta.url).href;
+  const loadSprite = filename => {
+    const image = new Image();
+    image.addEventListener('load', invalidate, { once: true });
+    image.src = new URL('./assets/' + filename, import.meta.url).href;
+    return image;
+  };
+  const atlas = loadSprite('battle-atlas.webp');
+  const keep = loadSprite('castle-v2.webp');
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
@@ -300,30 +364,70 @@ export function renderer(canvas, invalidate) {
     if (painted !== run.area) {
       const land = landscape.getContext('2d');
       if (gardenReady) illustratedScenery(land, run.area, garden);
-      else scenery(land, run.area);
+      else {
+        land.save();
+        land.scale(1.3, 1.3);
+        scenery(land, run.area);
+        land.restore();
+      }
       painted = run.area;
     }
     ctx.setTransform(logicalScale, 0, 0, canvas.height / height, 0, 0);
     ctx.drawImage(landscape,0,0);
-    castle(ctx,run.area,effects.impact > 0);
-    for (const drop of run.drops) coin(ctx,drop.x,drop.y,8,soft ? 0 : run.elapsed);
-    for (const enemy of run.enemies) jelly(ctx,enemy,run.elapsed,run.area,soft);
+    if (keep.complete && keep.naturalWidth > 0) {
+      const foot = height - 28, h = 228, w = keep.naturalWidth * h / keep.naturalHeight;
+      ellipse(ctx, width / 2, foot - 4, w * .5, 19, '#57413e4d');
+      ctx.drawImage(keep, (width - w) / 2, foot - h, w, h);
+      if (effects.impact > 0) {
+        ctx.lineWidth = 3;
+        ellipse(ctx, FIELD.gate.x, FIELD.gate.y + 18, 47, 22, null, '#ed91b0');
+      }
+    } else {
+      ctx.save();
+      ctx.scale(1.3, 1.3);
+      castle(ctx,run.area,effects.impact > 0);
+      ctx.restore();
+    }
+    drawBurst(ctx, effects, run, soft);
+    for (const drop of run.drops) coin(ctx,drop.x,drop.y,drop.value > 1 ? 11 : 9,soft ? 0 : run.elapsed);
+    const spritesReady = atlas.complete && atlas.naturalWidth > 0;
+    for (const enemy of [...run.enemies].sort((a, b) => a.y - b.y)) {
+      if (spritesReady) spriteEnemy(ctx,atlas,enemy,run.elapsed,soft,run.area);
+      else jelly(ctx,enemy,run.elapsed,run.area,soft);
+    }
     for (let i = 0; i < run.friend; i++) {
       const spot = friendSpot(i);
-      cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
+      if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,87);
+      else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
     }
     const p = run.player, moving = Math.hypot(p.tx - p.x, p.ty - p.y) > 8;
     if (moving) {
       ctx.lineWidth = 2;
       ellipse(ctx,p.tx,p.ty,12,5,'#fff5d666','#794d86aa');
     }
-    cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
+    if (spritesReady) {
+      const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
+      blit(ctx,atlas,'hero',p.x,p.y,112,phase);
+    } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
     for (const shot of effects.beams) {
       ctx.save();
       ctx.globalAlpha = Math.min(1, shot.life * 7);
       stroke(ctx,[[shot.x,shot.y],[shot.tx,shot.ty]],'#b478a7',soft ? 3 : 5.5);
       stroke(ctx,[[shot.x,shot.y],[shot.tx,shot.ty]],shot.color,soft ? 1.5 : 3.5);
       star(ctx,shot.tx,shot.ty,soft ? 5 : 8,shot.color,null,4);
+      ctx.restore();
+    }
+    for (const label of effects.labels) {
+      ctx.save();
+      ctx.font = '900 25px system-ui';
+      ctx.textAlign = 'center';
+      ctx.globalAlpha = Math.min(1, label.life * 4);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#4d3154';
+      ctx.fillStyle = '#ffedaa';
+      const y = label.y - 27 - (soft ? 0 : (1 - label.life) * 40);
+      ctx.strokeText(label.text, label.x, y);
+      ctx.fillText(label.text, label.x, y);
       ctx.restore();
     }
     for (const spark of effects.motes) {

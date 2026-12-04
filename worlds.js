@@ -1,4 +1,4 @@
-export const FIELD = { width: 600, height: 650, gate: { x: 300, y: 552 } };
+export const FIELD = { width: 780, height: 845, gate: { x: 390, y: 717.6 } };
 export const upgrades = {
   power: { name: 'ほしの まほう', hint: 'まほうが つよくなる', max: 5, base: 5, step: 10 },
   friend: { name: 'まめの なかま', hint: 'まめたちが てつだう', max: 3, base: 12, step: 19 },

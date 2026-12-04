@@ -1,10 +1,10 @@
-import { FIELD, question, toys, trials, upgrades, worlds } from './worlds.js';
+import { FIELD, question, toys, trials, upgrades, worlds } from './worlds.js?v=2';
 import {
-  applyUpgrade, canUpgrade, emptyEffects, newRun, nextWave, revive, rewardId,
+  applyUpgrade, BURST_CHARGE, canUpgrade, emptyEffects, newRun, nextWave, releaseBurst, revive, rewardId,
   setTarget, stopMoving, tick, upgradeCost,
-} from './engine.js';
-import { drawToy, renderer } from './art.js';
-import { persist, readProfile } from './save.js';
+} from './engine.js?v=2';
+import { drawToy, renderer } from './art.js?v=2';
+import { persist, readProfile } from './save.js?v=2';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -70,6 +70,12 @@ function readout() {
   $('hp').value = run.hp;
   $('hp-label').textContent = Math.ceil(run.hp);
   $('coins').textContent = run.coins;
+  const charged = run.charge >= BURST_CHARGE;
+  $('burst').disabled = mode !== 'play' || !charged;
+  $('burst').classList.toggle('ready', charged);
+  $('burst-charge').textContent = charged ? 'いまだ！' : run.charge + ' / ' + BURST_CHARGE;
+  $('chain').hidden = run.chain < 2;
+  $('chain').textContent = run.chain + ' れんさ';
   for (const button of upgradeButtons) {
     const key = button.dataset.upgrade, item = upgrades[key];
     button.disabled = mode !== 'play' || !canUpgrade(run, key);
@@ -405,6 +411,13 @@ on('title-book', () => showBook('title'));
 on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
+on('burst', () => {
+  if (mode !== 'play' || !releaseBurst(run, fx)) return;
+  stopInput();
+  readout();
+  save();
+  chirp([247, 392, 587, 880], .063);
+});
 for (const node of upgradeButtons) node.onclick = () => ask(node.dataset.upgrade);
 new ResizeObserver(redraw).observe(canvas);
 
@@ -417,18 +430,19 @@ function frame(now) {
       for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
       setTarget(run, run.player.x + x * 100, run.player.y + y * 100);
     }
-    const before = { coins: run.coins, hp: run.hp, kills: run.kills };
+    const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       tick(run, fx, 1 / 60);
       lag -= 1 / 60;
     }
-    if (before.coins !== run.coins || before.hp !== run.hp) readout();
+    if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge) readout();
     if (run.area === 0 && run.wave === 0 && run.trial === null && !run.power && before.coins < 5 && run.coins >= 5) {
       toast('コインが たまった！ まほうを つよくしよう', 5);
     }
     if (run.elapsed > audioAt && (before.kills !== run.kills || before.coins !== run.coins)) {
-      chirp(before.coins !== run.coins ? [740, 988] : [330, 440], .028);
+      const pitch = Math.min(8, run.chain);
+      chirp(before.coins !== run.coins ? [650 + pitch * 34, 880 + pitch * 46] : [330 + pitch * 37, 440 + pitch * 39], .028);
       audioAt = run.elapsed + .11;
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';

@@ -1,4 +1,5 @@
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js';
+import { BURST_CHARGE } from './engine.js?v=2';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=2';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -11,10 +12,31 @@ const validPoint = ({ x, y } = {}) => validNumber(x, -50, FIELD.width + 50) && v
 const validItems = (items, check) => Array.isArray(items) && items.length < 400 && items.every(item => item && check(item));
 const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
 
+function upgradeArena(run) {
+  if (run.arena === 2) return run;
+  const scalePoint = point => { point.x *= 1.3; point.y *= 1.3; };
+  scalePoint(run.player);
+  run.player.tx *= 1.3;
+  run.player.ty *= 1.3;
+  for (const enemy of run.enemies) {
+    scalePoint(enemy);
+    enemy.radius *= 1.16;
+    enemy.speed *= 1.2;
+  }
+  for (const coin of run.drops) scalePoint(coin);
+  const oldTotal = run.trial === null ? 67 + run.area * 2 : 76;
+  return Object.assign(run, {
+    arena: 2, charge: 0, chain: 0, chainUntil: 0,
+    bossSpawned: run.wave === 2 && run.spawned > Math.floor(oldTotal * .70),
+  });
+}
 function validRun(run) {
   if (!run || !validInt(run.area, 0, worlds.length - 1) || !validInt(run.wave, 0, 2) ||
       (run.trial !== null && !validInt(run.trial, 0, trials.length - 1))) return false;
-  return waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
+  const supportedArena = run.arena === undefined || (run.arena === 2 &&
+    validInt(run.charge, 0, BURST_CHARGE) && validInt(run.chain, 0, 1000000) &&
+    validNumber(run.chainUntil, 0, 86410) && typeof run.bossSpawned === 'boolean');
+  return supportedArena && waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
     validPoint({ x: run.player.tx, y: run.player.ty }) &&
     Object.entries(upgrades).every(([key, item]) => validInt(run[key], 0, item.max)) &&
     validNumber(run.maxHp, 1, 220) && validNumber(run.hp, 0, run.maxHp) &&
@@ -36,7 +58,7 @@ export function readProfile(storage) {
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
-      if (validRun(source.run)) profile.run = source.run;
+      if (validRun(source.run)) profile.run = upgradeArena(source.run);
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 25, 50].includes(cfg?.kanji)) profile.settings.kanji = cfg.kanji;

@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="game-revision" content="2">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css">
+<link rel="stylesheet" href="./style.css?v=2">
 </head>
 <body>
 <main id="game-shell">
@@ -26,8 +27,10 @@
   </div>
   <div id="battle" hidden>
     <div class="arena">
-      <canvas id="field" width="600" height="650" tabindex="0" aria-label="おしろの にわ。ゆびで おすか、やじるしキーで もちおうを うごかす"></canvas>
+      <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。ゆびで おすか、やじるしキーで もちおうを うごかす"></canvas>
       <div id="banner" class="banner" aria-live="polite"></div>
+      <button type="button" id="burst" class="burst" disabled><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">0 / 12</span></button>
+      <span id="chain" class="chain" hidden></span>
     </div>
     <header class="hud">
       <div class="place"><span id="world-name"></span><strong id="wave"></strong></div>
@@ -48,6 +51,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js"></script>
+<script type="module" src="./game.js?v=2"></script>
 </body>
 </html>
