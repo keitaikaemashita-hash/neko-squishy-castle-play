@@ -1,0 +1,62 @@
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js';
+
+export const KEY = 'nekoSquishyCastle:2';
+export const createProfile = () => ({
+  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, run: null,
+  settings: { math: 'auto', kanji: 25, sound: false, motion: 'system' },
+});
+const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
+const validInt = (value, min, max) => Number.isInteger(value) && validNumber(value, min, max);
+const validPoint = ({ x, y } = {}) => validNumber(x, -50, FIELD.width + 50) && validNumber(y, -50, FIELD.height + 50);
+const validItems = (items, check) => Array.isArray(items) && items.length < 400 && items.every(item => item && check(item));
+const waveOutcomes = ['play', 'lost', 'wave', 'finish'];
+
+function validRun(run) {
+  if (!run || !validInt(run.area, 0, worlds.length - 1) || !validInt(run.wave, 0, 2) ||
+      (run.trial !== null && !validInt(run.trial, 0, trials.length - 1))) return false;
+  return waveOutcomes.includes(run.outcome) && validPoint(run.player) &&
+    validPoint({ x: run.player.tx, y: run.player.ty }) &&
+    Object.entries(upgrades).every(([key, item]) => validInt(run[key], 0, item.max)) &&
+    validNumber(run.maxHp, 1, 220) && validNumber(run.hp, 0, run.maxHp) &&
+    ['elapsed', 'waveTime', 'spawnAt'].every(key => validNumber(run[key], 0, 86400)) &&
+    ['serial', 'spawned', 'kills', 'hits', 'coins'].every(key => validInt(run[key], 0, 1000000)) &&
+    validInt(run.rng, 0, 4294967295) && validNumber(run.attack, -1, 2) &&
+    validItems(run.enemies, enemy => validPoint(enemy) &&
+      ['jelly', 'dash', 'guard', 'twin', 'mini', 'boss'].includes(enemy.type) &&
+      ['id', 'hp', 'max', 'radius', 'speed', 'attackAt', 'hit', 'stage', 'cue']
+        .every(key => validNumber(enemy[key], -2, 86410))) &&
+    validItems(run.drops, coin => validPoint(coin) && validInt(coin.value, 1, 100) && validNumber(coin.age, 0, 86400));
+}
+export function readProfile(storage) {
+  const profile = createProfile();
+  try {
+    const source = JSON.parse(storage.getItem(KEY));
+    if (source?.version === 2) {
+      if (Array.isArray(source.collection)) profile.collection = [...new Set(source.collection.filter(id => validInt(id, 0, toys.length - 1)))];
+      if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
+      profile.complete = source.complete === true;
+      if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
+      if (validRun(source.run)) profile.run = source.run;
+      const cfg = source.settings;
+      if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
+      if ([0, 25, 50].includes(cfg?.kanji)) profile.settings.kanji = cfg.kanji;
+      if (typeof cfg?.sound === 'boolean') profile.settings.sound = cfg.sound;
+      if (['system', 'soft'].includes(cfg?.motion)) profile.settings.motion = cfg.motion;
+    } else {
+      const legacy = JSON.parse(storage.getItem('nekoSquishyV1'));
+      if (Array.isArray(legacy?.collection)) profile.collection = [...new Set(legacy.collection.map(id => legacyToys[id]).filter(Number.isInteger))];
+      if (validInt(legacy?.learn, 0, 1000000)) profile.correct = legacy.learn;
+    }
+  } catch {
+    // The default profile keeps the game playable if storage is broken or denied.
+  }
+  return profile;
+}
+export function persist(storage, profile) {
+  try {
+    storage.setItem(KEY, JSON.stringify(profile));
+    return true;
+  } catch {
+    return false;
+  }
+}

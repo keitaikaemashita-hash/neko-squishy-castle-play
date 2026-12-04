@@ -1,0 +1,447 @@
+import { FIELD, question, toys, trials, upgrades, worlds } from './worlds.js';
+import {
+  applyUpgrade, canUpgrade, emptyEffects, newRun, nextWave, revive, rewardId,
+  setTarget, stopMoving, tick, upgradeCost,
+} from './engine.js';
+import { drawToy, renderer } from './art.js';
+import { persist, readProfile } from './save.js';
+
+const $ = id => document.getElementById(id);
+const storage = {
+  getItem: key => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+};
+const profile = readProfile(storage);
+let run = profile.run;
+let fx = emptyEffects();
+let mode = 'title';
+let activeQuiz = null;
+let pointer = null;
+let audio = null;
+let audioAt = 0;
+let lastFrame = 0;
+let lag = 0;
+let bannerUntil = 0;
+let lastSave = 0;
+let saveAvailable = true;
+let needsDraw = true;
+const down = new Set();
+const canvas = $('field');
+const dialog = $('dialog');
+const panel = $('panel');
+const painter = renderer(canvas, () => { needsDraw = true; });
+const mediaMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const upgradeButtons = [...document.querySelectorAll('[data-upgrade]')];
+
+function save() {
+  profile.run = run;
+  saveAvailable = persist(storage, profile);
+}
+function audioReady() {
+  if (!profile.settings.sound) return;
+  try {
+    audio ??= new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') void audio.resume().catch(() => {});
+  } catch { /* Audio is optional. */ }
+}
+function chirp(notes, volume = .045) {
+  if (!profile.settings.sound || audio?.state !== 'running') return;
+  for (const [index, note] of notes.entries()) {
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    const at = audio.currentTime + index * .065;
+    osc.type = 'sine';
+    osc.frequency.value = note;
+    gain.gain.setValueAtTime(.0001, at);
+    gain.gain.exponentialRampToValueAtTime(volume, at + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, at + .13);
+    osc.connect(gain).connect(audio.destination);
+    osc.start(at);
+    osc.stop(at + .15);
+  }
+}
+function halfMotion() {
+  return profile.settings.motion === 'soft' || mediaMotion.matches;
+}
+function readout() {
+  if (!run) return;
+  $('world-name').textContent = worlds[run.area].name;
+  $('wave').textContent = 'なみ ' + (run.wave + 1) + ' / 3';
+  $('hp').max = run.maxHp;
+  $('hp').value = run.hp;
+  $('hp-label').textContent = Math.ceil(run.hp);
+  $('coins').textContent = run.coins;
+  for (const button of upgradeButtons) {
+    const key = button.dataset.upgrade, item = upgrades[key];
+    button.disabled = mode !== 'play' || !canUpgrade(run, key);
+    button.querySelector('small').textContent = run[key] >= item.max ? 'さいきょう' : '◉ ' + upgradeCost(run, key);
+    button.setAttribute('aria-label', item.name + '。' + (run[key] >= item.max ? 'さいきょう' : 'コイン ' + upgradeCost(run, key)));
+  }
+}
+function stopInput() {
+  if (pointer !== null && canvas.hasPointerCapture(pointer)) canvas.releasePointerCapture(pointer);
+  pointer = null;
+  down.clear();
+  if (run) stopMoving(run);
+}
+function toast(message, seconds = 3) {
+  $('banner').textContent = message;
+  bannerUntil = (run?.elapsed ?? 0) + seconds;
+}
+function redraw() {
+  if (!run || $('battle').hidden) return;
+  painter.resize();
+  painter.draw(run, fx, halfMotion());
+  needsDraw = false;
+}
+function setBattle(view) {
+  $('landing').hidden = view;
+  $('battle').hidden = !view;
+  if (view) redraw();
+}
+function closePanel() {
+  if (dialog.open) dialog.close();
+}
+function openPanel(state, inner) {
+  stopInput();
+  mode = state;
+  panel.innerHTML = inner;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  (panel.querySelector('[autofocus]') || panel.querySelector('button'))?.focus();
+  readout();
+}
+function heading(title, detail = '') {
+  return '<div class="panel-head"><h2 id="dialog-title">' + title + '</h2></div>' + (detail ? '<p class="panel-copy">' + detail + '</p>' : '');
+}
+function button(id, label, primary = false) {
+  return '<button type="button" id="' + id + '" class="button ' + (primary ? 'primary' : 'quiet') + '">' + label + '</button>';
+}
+function on(id, action) {
+  $(id).addEventListener('click', action);
+}
+function home() {
+  mode = 'title';
+  activeQuiz = null;
+  stopInput();
+  closePanel();
+  setBattle(false);
+  $('start').innerHTML = (run ? 'つづきから' : 'あそぶ') + ' <span aria-hidden="true">›</span>';
+  save();
+}
+function resume() {
+  activeQuiz = null;
+  mode = 'play';
+  lag = 0;
+  lastFrame = 0;
+  setBattle(true);
+  closePanel();
+  readout();
+}
+function returnToRun() {
+  setBattle(true);
+  if (run.outcome === 'lost') showLoss();
+  else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
+  else {
+    resume();
+    if (run.elapsed === 0 && run.area === 0 && run.wave === 0 && run.trial === null) toast('ゆびで おすと、もちおうが うごくよ', 7);
+  }
+}
+function startRun(area, trial = null) {
+  audioReady();
+  run = newRun(area, trial);
+  fx = emptyEffects();
+  lastSave = 0;
+  audioAt = 0;
+  toast('');
+  save();
+  returnToRun();
+}
+function map() {
+  const cards = worlds.map((world, area) => {
+    const locked = area > profile.unlocked;
+    return '<button type="button" class="world-card" data-area="' + area + '"' + (locked ? ' disabled' : '') +
+      '><img src="./assets/paw.svg" alt="" style="background:' + world.lawn + '"><strong>' + world.name +
+      '</strong><small>' + (locked ? 'まだ いけないよ' : 'あそぶ') + '</small></button>';
+  }).join('');
+  const bonus = profile.complete ? button('go-trials', 'クリアごの チャレンジ', true) : '';
+  openPanel('map', heading('どこを まもる？') + '<div class="world-grid">' + cards +
+    '</div><div class="row-actions">' + bonus + button('close-map', 'タイトル') + '</div>');
+  panel.querySelectorAll('[data-area]:not(:disabled)').forEach(node => node.onclick = () => startRun(Number(node.dataset.area)));
+  if ($('go-trials')) on('go-trials', () => trialMap(0));
+  on('close-map', home);
+}
+function trialMap(area) {
+  const cards = trials.map((trial, index) => {
+    const found = profile.collection.includes(18 + area * 3 + index);
+    return '<button type="button" class="world-card" data-trial="' + index + '"><strong>' + trial.name +
+      '</strong><small>' + trial.hint + '</small>' + (found ? '<small>スクイーズ みつけた！</small>' : '') + '</button>';
+  }).join('');
+  const selector = worlds.map((world, index) => '<option value="' + index + '"' +
+    (index === area ? ' selected' : '') + '>' + world.name + '</option>').join('');
+  openPanel('trials', heading('チャレンジ') + '<div class="settings"><label>ばしょ<select id="trial-area">' +
+    selector + '</select></label></div><div class="world-grid">' + cards + '</div>' + button('trial-back', 'もどる'));
+  $('trial-area').onchange = event => trialMap(Number(event.target.value));
+  panel.querySelectorAll('[data-trial]').forEach(node => node.onclick = () => startRun(area, Number(node.dataset.trial)));
+  on('trial-back', map);
+}
+function pause() {
+  if (mode !== 'play') return;
+  stopInput();
+  save();
+  openPanel('pause', heading('ひとやすみ', saveAvailable ? 'もちおうは ここで まってるよ。' : 'このブラウザでは つづきを ほぞんできません。') +
+    button('go-back', 'つづける', true) + '<div class="row-actions">' + button('pause-settings', 'せってい') +
+    button('to-title', 'タイトル') + button('choose-again', 'ばしょを えらびなおす') + '</div>');
+  on('go-back', resume);
+  on('pause-settings', () => settings('pause'));
+  on('to-title', home);
+  on('choose-again', () => openRestart());
+}
+function openRestart() {
+  openPanel('restart', heading('ばしょを えらびなおす？', 'いまの たたかいを おわります。あつめた スクイーズは のこります。') +
+    button('do-restart', 'えらびなおす') + button('keep-run', 'たたかいに もどる', true));
+  on('do-restart', () => { run = null; save(); setBattle(false); map(); });
+  on('keep-run', resume);
+}
+function settings(before) {
+  const options = (list, current) => list.map(([value, name]) => '<option value="' + value + '"' +
+    (String(value) === String(current) ? ' selected' : '') + '>' + name + '</option>').join('');
+  const cfg = profile.settings;
+  openPanel('settings', heading('せってい') + '<div class="settings">' +
+    '<label>さんすう<select id="math">' + options([['auto','ステージに あわせる'],['10','こたえが 10 まで'],['20','こたえが 20 まで']], cfg.math) + '</select></label>' +
+    '<label>なかま・おしろの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'ときどき'],[50,'はんぶん']], cfg.kanji) + '</select></label>' +
+    '<label>おと<select id="sound">' + options([['false','ならさない'],['true','ならす']], cfg.sound) + '</select></label>' +
+    '<label>うごきの えんしゅつ<select id="motion">' + options([['system','iPadの せっていに あわせる'],['soft','ひかえめ']], cfg.motion) + '</select></label>' +
+    '</div>' + button('settings-back', 'もどる', true));
+  $('math').onchange = event => { cfg.math = event.target.value; save(); };
+  $('kanji').onchange = event => { cfg.kanji = Number(event.target.value); save(); };
+  $('sound').onchange = event => { cfg.sound = event.target.value === 'true'; audioReady(); save(); };
+  $('motion').onchange = event => { cfg.motion = event.target.value; save(); };
+  on('settings-back', () => {
+    if (before === 'pause') { mode = 'play'; pause(); } else home();
+  });
+}
+function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
+  const items = toys.filter(item => item.area === area);
+  const filter = worlds.map((world, index) => '<option value="' + index + '"' +
+    (index === area ? ' selected' : '') + '>' + world.name + '</option>').join('');
+  const tiles = items.map(item => {
+    const found = profile.collection.includes(item.id);
+    const content = '<canvas width="108" height="92" data-art="' + item.id + '" aria-hidden="true"></canvas><strong>' +
+      (found ? item.name : '？？？') + '</strong><small>' + item.condition.split('・')[1] + '</small>';
+    return found ? '<button type="button" class="toy-card" data-toy="' + item.id + '" aria-label="' + item.name +
+      'を ぷにぷにする">' + content + '</button>' : '<div class="toy-card locked">' + content + '</div>';
+  }).join('');
+  openPanel('book', heading('スクイーズ ずかん', profile.collection.length + ' / ' + toys.length + '　さわって ぷにぷに！') +
+    '<div class="settings"><label>ばしょ<select id="book-area">' + filter + '</select></label></div>' +
+    '<div class="book-grid">' + tiles + '</div>' + button('book-back', 'もどる', true));
+  for (const preview of panel.querySelectorAll('[data-art]')) drawToy(preview, toys[Number(preview.dataset.art)]);
+  for (const tile of panel.querySelectorAll('[data-toy]')) {
+    let tapTimer;
+    const press = () => { clearTimeout(tapTimer); tile.classList.add('squish'); chirp([277, 392], .028); };
+    const lift = () => tile.classList.remove('squish');
+    tile.addEventListener('pointerdown', event => { tile.setPointerCapture(event.pointerId); press(); });
+    for (const event of ['pointerup','pointercancel','lostpointercapture']) tile.addEventListener(event, lift);
+    tile.addEventListener('click', event => {
+      if (event.detail === 0) { press(); tapTimer = setTimeout(lift, 220); }
+    });
+  }
+  $('book-area').onchange = event => showBook(before, Number(event.target.value));
+  on('book-back', () => {
+    if (before === 'play') resume();
+    else if (before === 'reward') showReward(false);
+    else home();
+  });
+}
+function showLoss() {
+  save();
+  openPanel('lost', heading('おしろが ピンチ！', 'もちおうと、おしろを げんきに しよう。') +
+    button('continue', 'もういちど まもる', true) + button('loss-title', 'タイトル'));
+  on('continue', () => ask('continue'));
+  on('loss-title', home);
+}
+function ask(key) {
+  if (key === 'continue' ? mode !== 'lost' : mode !== 'play' || !canUpgrade(run, key)) return;
+  const quiz = question(key, profile.settings, run.area);
+  activeQuiz = { key, quiz };
+  openPanel('quiz', heading(key === 'continue' ? 'おしろを げんきに' : upgrades[key].name,
+    quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね') +
+    '<p class="question">' + quiz.label + '</p><div class="answers">' +
+    quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
+    '</div><p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', 'あとで'));
+  for (const choice of panel.querySelectorAll('[data-answer]')) {
+    choice.onclick = () => answer(choice, quiz.options[Number(choice.dataset.answer)], quiz);
+  }
+  on('quiz-back', leaveQuiz);
+}
+function leaveQuiz() {
+  const key = activeQuiz?.key;
+  activeQuiz = null;
+  if (key === 'continue') showLoss();
+  else resume();
+}
+function answer(choice, text, quiz) {
+  if (mode !== 'quiz' || activeQuiz?.quiz !== quiz) return;
+  if (text !== quiz.correct) {
+    choice.disabled = true;
+    $('feedback').textContent = 'おしい！ もういちど。';
+    panel.querySelector('[data-answer]:not([disabled])')?.focus();
+    return;
+  }
+  const { key } = activeQuiz;
+  activeQuiz = null;
+  const success = key === 'continue' ? revive(run) : applyUpgrade(run, key);
+  if (success) {
+    profile.correct++;
+    save();
+    chirp([523, 659, 880]);
+  }
+  resume();
+  if (success) toast(key === 'continue' ? 'おしろ ふっかつ！' : upgrades[key].name + 'が つよくなった！');
+}
+function acceptReward() {
+  const id = rewardId(run);
+  if (id !== null && !profile.collection.includes(id)) profile.collection.push(id);
+  if (run.outcome === 'finish' && run.trial === null) {
+    profile.unlocked = Math.max(profile.unlocked, Math.min(run.area + 1, worlds.length - 1));
+    if (run.area === worlds.length - 1) profile.complete = true;
+  }
+  save();
+}
+function showReward(animate = true) {
+  acceptReward();
+  const id = rewardId(run);
+  const cleared = run.outcome === 'finish';
+  const ending = cleared && run.trial === null && run.area === worlds.length - 1;
+  const title = ending ? 'おしろに へいわが もどった！' : cleared ? 'おしろを まもった！' : 'なみを クリア！';
+  const detail = ending ? 'もちおうと ぷるるんは、なかなおり。あたらしい チャレンジで、スクイーズを さがそう！' :
+    id !== null ? toys[id].name + 'を みつけた！' : 'つぎの なみに そなえよう。';
+  if (animate) chirp([523, 659, 784, 1047]);
+  openPanel('reward', heading(title, detail) + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="108" height="92" aria-hidden="true"></canvas>') +
+    button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
+    '<div class="row-actions">' + button('reward-book', 'ずかん') + button('reward-home', 'タイトル') + '</div>');
+  if ($('reward-art')) drawToy($('reward-art'), toys[id]);
+  on('reward-book', () => showBook('reward'));
+  on('reward-next', () => {
+    if (cleared) {
+      const previousArea = run.area, previousTrial = run.trial;
+      run = null;
+      save();
+      setBattle(false);
+      if (ending || previousTrial !== null) trialMap(previousArea);
+      else map();
+    } else {
+      nextWave(run);
+      fx = emptyEffects();
+      save();
+      toast('');
+      resume();
+    }
+  });
+  on('reward-home', () => {
+    if (cleared) run = null;
+    home();
+  });
+}
+function point(event) {
+  const bounds = canvas.getBoundingClientRect();
+  const scale = Math.min(bounds.width / FIELD.width, bounds.height / FIELD.height);
+  const x = (event.clientX - bounds.left - (bounds.width - scale * FIELD.width) / 2) / scale;
+  const y = (event.clientY - bounds.top - (bounds.height - scale * FIELD.height) / 2) / scale;
+  return { x, y };
+}
+canvas.addEventListener('pointerdown', event => {
+  if (mode !== 'play' || pointer !== null || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  const hit = point(event);
+  if (hit.x < 0 || hit.x > FIELD.width || hit.y < 0 || hit.y > FIELD.height) return;
+  pointer = event.pointerId;
+  canvas.setPointerCapture(pointer);
+  setTarget(run, hit.x, hit.y);
+  audioReady();
+});
+canvas.addEventListener('pointermove', event => {
+  if (mode !== 'play' || event.pointerId !== pointer) return;
+  const hit = point(event);
+  setTarget(run, hit.x, hit.y);
+});
+canvas.addEventListener('pointerup', event => {
+  if (pointer === event.pointerId) pointer = null;
+});
+for (const name of ['pointercancel','lostpointercapture']) {
+  canvas.addEventListener(name, event => {
+    if (pointer === event.pointerId) stopInput();
+  });
+}
+const direction = { ArrowLeft: [-1,0], ArrowRight: [1,0], ArrowUp: [0,-1], ArrowDown: [0,1] };
+window.addEventListener('keydown', event => {
+  if (mode === 'play' && event.key in direction) {
+    event.preventDefault();
+    down.add(event.key);
+  }
+  if (mode === 'play' && event.key === 'Escape') pause();
+});
+window.addEventListener('keyup', event => {
+  if (down.delete(event.key) && !down.size) stopMoving(run);
+});
+window.addEventListener('blur', () => {
+  if (down.size) stopInput();
+});
+function suspend() {
+  stopInput();
+  if (mode === 'play') pause();
+  else if (run) save();
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) suspend();
+});
+window.addEventListener('pagehide', suspend);
+dialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (mode === 'quiz') leaveQuiz();
+  else if (mode === 'pause') resume();
+  else panel.querySelector('#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+});
+on('start', () => { audioReady(); run ? returnToRun() : profile.collection.length || profile.unlocked ? map() : startRun(0); });
+on('title-book', () => showBook('title'));
+on('title-settings', () => settings('title'));
+on('pause', pause);
+on('book', () => showBook('play'));
+for (const node of upgradeButtons) node.onclick = () => ask(node.dataset.upgrade);
+new ResizeObserver(redraw).observe(canvas);
+
+function frame(now) {
+  const dt = lastFrame ? Math.min(.075, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
+  if (run && mode === 'play') {
+    if (down.size) {
+      let x = 0, y = 0;
+      for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
+      setTarget(run, run.player.x + x * 100, run.player.y + y * 100);
+    }
+    const before = { coins: run.coins, hp: run.hp, kills: run.kills };
+    lag += dt;
+    while (lag >= 1 / 60 && run.outcome === 'play') {
+      tick(run, fx, 1 / 60);
+      lag -= 1 / 60;
+    }
+    if (before.coins !== run.coins || before.hp !== run.hp) readout();
+    if (run.area === 0 && run.wave === 0 && run.trial === null && !run.power && before.coins < 5 && run.coins >= 5) {
+      toast('コインが たまった！ まほうを つよくしよう', 5);
+    }
+    if (run.elapsed > audioAt && (before.kills !== run.kills || before.coins !== run.coins)) {
+      chirp(before.coins !== run.coins ? [740, 988] : [330, 440], .028);
+      audioAt = run.elapsed + .11;
+    }
+    if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
+    if (run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
+    needsDraw = true;
+    if (run.outcome === 'lost') showLoss();
+    else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();
+  }
+  if (needsDraw && run && !$('battle').hidden) {
+    painter.draw(run, fx, halfMotion());
+    needsDraw = false;
+  }
+  requestAnimationFrame(frame);
+}
+home();
+requestAnimationFrame(frame);
