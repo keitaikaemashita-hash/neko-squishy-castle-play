@@ -1,13 +1,14 @@
-import { battleMoment, strongestHit } from './battle-feel.js?v=26';
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=26';
+import { motionPower, reach, spellRow } from './battle-motion.js?v=27';
+import { battleMoment, strongestHit } from './battle-feel.js?v=27';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=27';
 
-import { stagePlan, patternFor } from './waves.js?v=26';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=26';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=26';
+import { stagePlan, patternFor } from './waves.js?v=27';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=27';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=27';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
-export const BURST_RADIUS = 240;
+export const BURST_RADIUS = reach(240);
 export const HOME_RADIUS = 150;
 export const DELIVERY_HINT=16;
 export const FORGE_HOLD=.92;
@@ -54,7 +55,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
 export const CASTLE_ALERT_SECONDS = 2.4;
 export const castleUnderAttack = (run, fx) => run.elapsed < (fx.castleAlertUntil ?? 0);
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -396,17 +397,25 @@ function nearest(run, origin, range, excluded) {
   return selected;
 }
 const beamLife = {scratch:.23,fire:.27,lightning:.25,ice:.31,wind:.29,orbit:.28,barrier:.28,bolt:.26};
-function strike(run,fx,origin,enemy,damage,color,style) {
-  fx.beams.push({x:origin.x,y:origin.y-9,tx:enemy.x,ty:enemy.y-4,life:beamLife[style]??.20,color,style});
+function castPose(run,fx,origin,enemy,actor=null) {
+  if(origin!==run.player&&!actor)return;
+  const motion={at:run.elapsed,left:enemy.x<origin.x};
+  if(actor)(fx.crewCasts??={})[actor]=motion;
+  else if(!fx.cast||run.elapsed-fx.cast.at>.19)fx.cast=motion;
+}
+function strike(run,fx,origin,enemy,damage,color,style,actor=null) {
+  castPose(run,fx,origin,enemy,actor);
+  const duration=(beamLife[style]??.20)+.045+motionPower(run.level,forgeRank(run,'power'))*.075;
+  fx.beams.push({x:origin.x,y:origin.y-9,tx:enemy.x,ty:enemy.y-4,life:duration,duration,color,style});
   hurt(run,fx,enemy,damage,color,true,style,Math.atan2(enemy.y-origin.y,enemy.x-origin.x));
 }
-function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star') {
+function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star', actor=null) {
   const targeted = new Set();
   for (let index = 0; index < count; index++) {
-    const enemy = nearest(run, origin, range, targeted);
+    const enemy = nearest(run, origin, reach(range), targeted);
     if (!enemy) return;
     targeted.add(enemy.id);
-    strike(run,fx,origin,enemy,damage,color,style);
+    strike(run,fx,origin,enemy,damage,color,style,actor);
   }
 }
 function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0) {
@@ -415,7 +424,10 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
   enemy.hp -= shell?Math.max(1,Math.floor(damage*(run.trial===null?.84-(run.area-2)*.044:.67-(run.area-2)*.073))):damage;
   enemy.hit = .19;
   const big=enemy.type==='boss'||style==='burst'||style==='lightning';
-  const mark={x:enemy.x,y:enemy.y-12,life:big?.30:.235,span:big?.30:.235,color,shell,style,big,angle};
+  const power=motionPower(run.level,forgeRank(run,'power'),run.techs?.[style]??0,run.blessing>0);
+  const core=big?.32:.255;
+  const span=core+(spellRow(style)!==undefined?.13+power*.18:power*.07);
+  const mark={x:enemy.x,y:enemy.y-12,life:span,span,color,shell,style,big,angle,power};
   if(fx.sparks.length<24)fx.sparks.push(mark);
   else if(big||shell){
     const i=fx.sparks.findIndex(p=>!p.big&&!p.shell);
@@ -441,9 +453,9 @@ function chestAttacks(run,fx) {
   };
   for(const key of techList) switch(key){
     case 'fire': ready(key,1.55,n=>{
-      const e=nearest(run,o,248+n*16,new Set());
+      const e=nearest(run,o,reach(248+n*16),new Set());
       if(!e)return false;
-      const close=run.enemies.filter(v=>v!==e&&distance(v,e)<62+n*9).slice(0,2+n);
+      const close=run.enemies.filter(v=>v!==e&&distance(v,e)<reach(62+n*9)).slice(0,2+n);
       strike(run,fx,o,e,8+n*3+bonus,'#ffa05c',key);
       for(const v of close) strike(run,fx,e,v,4+n*2+bonus*.5,'#ffb067',key);
       return true;
@@ -452,7 +464,7 @@ function chestAttacks(run,fx) {
       let source=o;
       const hit=new Set();
       for(let i=0;i<2+n;i++){
-        const e=nearest(run,source,i===0?277:156,hit);
+        const e=nearest(run,source,reach(i===0?277:156),hit);
         if(!e)break;
         hit.add(e.id);strike(run,fx,source,e,5+n*1.8+bonus,'#f5de7d',key);
         source=e;
@@ -462,7 +474,7 @@ function chestAttacks(run,fx) {
     case 'ice':ready(key,1.69,n=>{
       const hit=new Set();
       for(let i=0;i<n+1;i++){
-        const e=nearest(run,o,251,hit);
+        const e=nearest(run,o,reach(251),hit);
         if(!e)break;
         e.slow=Math.max(e.slow??0,1.0+n*.36);
         hit.add(e.id);strike(run,fx,o,e,5+n*2+bonus,'#9ee6ff',key);
@@ -470,10 +482,10 @@ function chestAttacks(run,fx) {
       return hit.size>0;
     });break;
     case 'wind':ready(key,1.92,n=>{
-      const first=nearest(run,o,278,new Set());
+      const first=nearest(run,o,reach(278),new Set());
       if(!first)return false;
       const a=Math.atan2(first.y-o.y,first.x-o.x);
-      const swept=run.enemies.filter(v=>distance(v,o)<280 && Math.cos(Math.atan2(v.y-o.y,v.x-o.x)-a)>.64).slice(0,n+3);
+      const swept=run.enemies.filter(v=>distance(v,o)<reach(280) && Math.cos(Math.atan2(v.y-o.y,v.x-o.x)-a)>.64).slice(0,n+3);
       for(const e of swept){
         const angle=Math.atan2(e.y-gate.y,e.x-gate.x);
         const d=e.type==='boss'?13:31+n*12;
@@ -485,17 +497,17 @@ function chestAttacks(run,fx) {
       return swept.length>0;
     });break;
     case 'orbit':ready(key,1.44,n=>{
-      const r=137+n*19, close=run.enemies.filter(v=>distance(v,o)<r+v.radius*.33).slice(0,6);
+      const r=reach(137+n*19), close=run.enemies.filter(v=>distance(v,o)<r+v.radius*.33).slice(0,6);
       if(!close.length)return false;
       fx.rings.push({x:o.x,y:o.y,radius:r,life:.49,color:'#ffe89d',style:key});
       for(const e of close) strike(run,fx,o,e,4+n*2.3+bonus,'#ffe89d',key);
       return true;
     });break;
     case 'barrier':ready(key,3.70,n=>{
-      const close=run.enemies.filter(v=>distance(v,o)<118+v.radius*.35).slice(0,4+n);
+      const close=run.enemies.filter(v=>distance(v,o)<reach(118)+v.radius*.35).slice(0,4+n);
       if(!close.length)return false;
       run.heroBarrier=.95+n*.56;
-      fx.rings.push({x:o.x,y:o.y,radius:110+n*12,life:.52,color:'#a3fff0',style:key});
+      fx.rings.push({x:o.x,y:o.y,radius:reach(110+n*12),life:.52,color:'#a3fff0',style:key});
       for(const e of close) {
         const a=Math.atan2(e.y-gate.y,e.x-gate.x), d=e.type==='boss'?0:18+n*5;
         e.x=clamp(e.x+Math.cos(a)*d,24,width-24);
@@ -536,9 +548,10 @@ function specialSpell(run, fx) {
     shoot(run, fx, origin, radius + 45, damage + 2, color, run.power >= 5 ? 8 : 4, 'bolt');
   } else {
     const color = run.power >= 4 ? '#f9a9df' : '#ffe09b';
-    const targets = [...run.enemies].filter(enemy => distance(enemy, origin) < radius);
+    const targets = [...run.enemies].filter(enemy => distance(enemy, origin) < reach(radius));
     if (!targets.length) return;
-    fx.rings.push({ x: origin.x, y: origin.y, radius, life: .55, color, style:'orbit' });
+    fx.rings.push({ x: origin.x, y: origin.y, radius:reach(radius), life: .55, color, style:'orbit' });
+    castPose(run,fx,origin,targets[0]);
     for (const enemy of targets) hurt(run, fx, enemy, damage, color, true, 'orbit');
   }
   run.spellAt = run.waveTime + (blessed ? 1.55 : 2.75);
@@ -547,6 +560,7 @@ export function releaseBurst(run, fx) {
   if (run.outcome !== 'play' || run.charge < BURST_CHARGE) return false;
   run.charge = 0;
   run.bursts++;
+  castPose(run,fx,run.player,nearest(run,run.player,BURST_RADIUS,new Set())??run.player);
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: '#fdb9e9', style: 'burst' });
   for (const enemy of [...run.enemies]) {
     if (distance(enemy, run.player) > BURST_RADIUS + enemy.radius * .35) continue;
@@ -655,6 +669,7 @@ function defeat(run, fx, enemy, color, charge = true) {
   run.kills++;
   const jumbo = enemy.type === 'boss';
   if(jumbo){fx.bossDefeatSerial=(fx.bossDefeatSerial??0)+1;battleMoment(fx,'boss-defeat',enemy.x,enemy.y-16);}
+  else battleMoment(fx,'enemy-defeat',enemy.x,enemy.y-10);
   dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
   if(dropsGem(run.gemSeed??run.rng,enemy)){
     const gems=run.gemDrops??=[];
@@ -739,12 +754,12 @@ export function tick(run, fx, dt) {
     for (let i=0;i<escortCount(run);i++){
       const hired=i===0?companion:null;
       shoot(run,fx,escortSpot(run,i),hired?.range??(teamTrial?218:183),
-        (hired?.damage??(teamTrial?5:4))+allyScaling,hired?.color??'#b3fff1',hired?.targets??2,'leaf');
+        (hired?.damage??(teamTrial?5:4))+allyScaling,hired?.color??'#b3fff1',hired?.targets??2,'leaf','escort-'+i);
     }
     for (let i=0;i<chestGuardCount(run);i++){
       const hired=i===0?defender:null;
       shoot(run,fx,lootGuardSpot(i),hired?.range??173,(hired?.damage??3.5)+defenderScaling,
-        hired?.color??'#fbc57f',hired?.targets??1,'ward');
+        hired?.color??'#fbc57f',hired?.targets??1,'ward','defender-'+i);
     }
     for (let i = 0; i < fortRank(run.deposited); i++) shoot(run, fx, friendSpot(i, true), 170,
       3 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');

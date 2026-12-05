@@ -1,7 +1,7 @@
-import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=26';
-import { claimHomeGift, HOME_GIFT_LIMIT, HOME_GRID, homeSoldiers, setFurniture } from './home-state.js?v=26';
-import { equipShopItem,SHOP_ITEMS } from './shop.js?v=26';
-import { drawSpecimen } from './squish-art.js?v=26';
+import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=27';
+import { claimHomeGift, HOME_GIFT_LIMIT, HOME_GRID, homeSoldiers, setFurniture } from './home-state.js?v=27';
+import { equipShopItem,SHOP_ITEMS } from './shop.js?v=27';
+import { drawSpecimen } from './squish-art.js?v=27';
 
 const el=id=>document.getElementById(id);
 const slotPoint=i=>({x:11+(i%6)*15.6,y:49+Math.floor(i/6)*17});

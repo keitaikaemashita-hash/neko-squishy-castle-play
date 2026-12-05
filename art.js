@@ -1,10 +1,11 @@
-import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=26';
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=26';
-import { backingFor, fitView, viewFor } from './viewport.js?v=26';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=26';
+import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=27';
+import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=27';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=27';
+import { backingFor, fitView, viewFor } from './viewport.js?v=27';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=27';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=26';
-import { SHOP_ITEMS } from './shop.js?v=26';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=27';
+import { SHOP_ITEMS } from './shop.js?v=27';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -140,7 +141,7 @@ function jelly(ctx, enemy, time, area, soft) {
   ctx.bezierCurveTo(0,19,-3,15,-11,16);
   ctx.bezierCurveTo(-18,19,-24,15,-23,10);
   const bottom = type === 'boss' ? colors[area] : dark;
-  finish(ctx, enemy.hit > 0 ? '#fff0d2' : tone(ctx, light, bottom, -24, 18), plum);
+  finish(ctx, enemy.hit > .06 ? '#ed6869' : tone(ctx, light, bottom, -24, 18), plum);
   ellipse(ctx,-9,-13,7,3.4,'#fffcf36d');
   ellipse(ctx,0,-17,2.5,1.8,'#fffcf37d');
   face(ctx, type === 'twin' ? 10 : 7, -2, true);
@@ -417,11 +418,24 @@ function castle(ctx, area, danger) {
 }
 const spriteTiles = { hero: 0, friend: 1, jelly: 2, dash: 3, guard: 4, boss: 5, twin: 3, mini: 2 };
 const CELL = 192;
-function blit(ctx, atlas, kind, x, y, size, phase = 0, squash = 0) {
+const hurtTiles=new WeakMap();
+function redSprite(atlas,index){
+ let tiles=hurtTiles.get(atlas);
+ if(!tiles){tiles=new Map();hurtTiles.set(atlas,tiles);}
+ if(tiles.has(index))return tiles.get(index);
+ const surface=document.createElement('canvas');surface.width=CELL;surface.height=CELL;
+ const draw=surface.getContext('2d');
+ draw.drawImage(atlas,index%3*CELL,Math.floor(index/3)*CELL,CELL,CELL,0,0,CELL,CELL);
+ draw.globalCompositeOperation='source-in';draw.fillStyle='#f13b4e';draw.fillRect(0,0,CELL,CELL);
+ tiles.set(index,surface);return surface;
+}
+function blit(ctx, atlas, kind, x, y, size, phase = 0, squash = 0, hurt = 0) {
   const index = spriteTiles[kind], sx = (index % 3) * CELL, sy = Math.floor(index / 3) * CELL;
   ellipse(ctx, x, y + size * .15, size * .33, size * .105, '#36283d40');
   const w = size * (1 + squash), h = size / (1 + squash);
-  ctx.drawImage(atlas, sx, sy, CELL, CELL, x - w / 2, y + size * .21 - h + phase, w, h);
+  const left=x-w/2, top=y+size*.21-h+phase;
+  ctx.drawImage(atlas,sx,sy,CELL,CELL,left,top,w,h);
+  if(hurt>0){ctx.save();ctx.globalAlpha=hurt;ctx.drawImage(redSprite(atlas,index),left,top,w,h);ctx.restore();}
 }
 const outfits={
   mint:{fur:[131,204,173],cape:[55,127,104],highlight:'#d8ffe8',edge:'#3d7262'},
@@ -689,8 +703,10 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
     ctx.lineWidth = 3.5;
     ellipse(ctx, x, y - size * .1, size * .42, size * .42, null, '#fff4be');
   }
-  const squash = soft ? 0 : Math.sin(time * 10 + enemy.id) * .06 + Math.max(0, enemy.hit) * .93;
-  blit(ctx, atlas, type, x, y, size, soft ? 0 : Math.sin(time * 8 + enemy.id) * 2, squash);
+  const bounce=time*(type==='dash'?12.5:type==='boss'?6.5:9)+enemy.id*.79;
+  const squash=soft?0:Math.sin(bounce)*.112+Math.sin(bounce*2)*.023+Math.max(0,enemy.hit)*.92;
+  const red=enemy.hit>.127?(soft?.37:.65):!soft&&enemy.hit>.032&&enemy.hit<.082?.33:0;
+  blit(ctx,atlas,type,x,y,size,soft?0:-Math.pow(Math.max(0,Math.cos(bounce)),1.45)*(type==='dash'?8:5.5),squash,red);
   if (enemy.elite) {
     ctx.lineWidth = 3;
     ellipse(ctx, x, y + size * .14, size * .43, size * .15, null, '#fff4a5');
@@ -1272,6 +1288,9 @@ export function renderer(canvas, invalidate, minimap) {
   };
   const atlas = loadSprite('battle-atlas.webp');
   const keep = loadSprite('castle-v2.webp');
+  const kingMoves=loadSprite('motion/hero.webp');
+  const crewMoves=loadSprite('motion/ally.webp');
+  const spellMoves=loadSprite('motion/magic.webp');
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return false;
@@ -1397,7 +1416,12 @@ export function renderer(canvas, invalidate, minimap) {
           levelHalo(ctx,spot,run.level,role,ink,accent,soft,run.elapsed+i*.43);
           const equipment=i===0&&role!=='fort'&&role!=='rally'?run.shopKit?.[role==='escort'?'companion':'defender']:null;
           const bodySize=role==='escort'?88:77;
-          if(spritesReady&&equipment&&dressedSoldier(ctx,atlas,equipment,spot.x,spot.y,bodySize,hop)) {
+          const motion=effects.crewCasts?.[role+'-'+i],age=motion?run.elapsed-motion.at:1;
+          if(age<.37&&crewMoves.naturalWidth){
+            ellipse(ctx,spot.x,spot.y+10,31,8,'#36283d40');
+            drawMotionTile(ctx,crewMoves,2,motionFrame(age,.37,soft),spot.x,spot.y-bodySize*.4,bodySize*1.22,bodySize*1.22,motion.left);
+            if(equipment) soldierArmor(ctx,spot.x+(motion.left?-1:1)*bodySize*.21,spot.y-bodySize*.26,equipment,bodySize/95);
+          } else if(spritesReady&&equipment&&dressedSoldier(ctx,atlas,equipment,spot.x,spot.y,bodySize,hop)) {
             star(ctx,spot.x,spot.y-bodySize*.81,6,shopArt.get(equipment)?.color??accent,ink,4);
           } else {
             if(spritesReady)blit(ctx,atlas,'friend',spot.x,spot.y,bodySize,hop);
@@ -1449,7 +1473,16 @@ export function renderer(canvas, invalidate, minimap) {
       drawOrbit(ctx, p, run.elapsed, run.power, false, soft);
       if (spritesReady) {
         const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
-        dressedHero(ctx,atlas,p.x,p.y,112,phase,run.shopKit?.outfit,run.shopKit?.weapon);
+        const cast=effects.cast, age=cast?run.elapsed-cast.at:1;
+        if(age<.32&&kingMoves.naturalWidth&&(!run.shopKit?.outfit||run.shopKit.outfit==='classic')){
+          ellipse(ctx,p.x,p.y+11,37,10,'#36283d40');
+          drawMotionTile(ctx,kingMoves,2,motionFrame(age,.32,soft),p.x,p.y-59,137,137,cast.left);
+          if(run.shopKit?.weapon&&run.shopKit.weapon!=='claw') weaponBadge(ctx,p.x+(cast.left?-1:1)*44,p.y-53,run.shopKit.weapon,.76);
+        } else {
+          // Purchased outfits keep their color and accessories throughout the cast.
+          const push=age<.32&&!soft?Math.sin(Math.PI*Math.min(1,age/.32))*(cast.left?-1:1)*7:0;
+          dressedHero(ctx,atlas,p.x+push,p.y,112,phase-(push?Math.abs(push)*.40:0),run.shopKit?.outfit,run.shopKit?.weapon);
+        }
       } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
     } });
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
@@ -1464,7 +1497,26 @@ export function renderer(canvas, invalidate, minimap) {
     if(recentArrival>=0)magnetAura(ctx,p.x,p.y-10,1-recentArrival,soft,true);
     if(recentBead>=0)magnetAura(ctx,p.x,p.y-23,1-recentBead,soft,true,120,true);
     drawBattleMoments(ctx,effects,soft,visible);
-    for(const spark of effects.sparks)if(visible(spark.x,spark.y,54))drawLocalHit(ctx,spark,soft);
+    let motionBudget=soft?4:9;
+    for(const spark of [...effects.sparks].reverse())if(visible(spark.x,spark.y,106)){
+      drawLocalHit(ctx,spark,soft);
+      const row=spellRow(spark.style);
+      if(row===undefined||motionBudget<=0||!spellMoves.naturalWidth)continue;
+      motionBudget--;
+      const power=spark.power??0, age=spark.span-spark.life;
+      const size=(spark.big?150:102)*(1+power*.62)*(soft?.76:1);
+      const frame=soft?1:motionFrame(age,spark.span);
+      const fade=Math.min(1,spark.life/(soft?.16:.12));
+      ctx.save();
+      ctx.globalAlpha=fade*(soft?.50:.71+power*.18);
+      drawMotionTile(ctx,spellMoves,4,row*4+frame,spark.x,spark.y,size,size);
+      // At higher strength an outer afterimage lingers over the transparent gaps.
+      if(!soft&&power>=.46&&frame>=2){
+        ctx.globalAlpha=fade*power*.22;
+        drawMotionTile(ctx,spellMoves,4,row*4+3,spark.x,spark.y,size*1.42,size*1.42);
+      }
+      ctx.restore();
+    }
     if(effects.impact>0&&visible(gx,gy,180)){
       const t=Math.max(0,1-effects.impact/.27);
       ctx.save();ctx.globalAlpha=Math.min(.78,effects.impact*3.5);

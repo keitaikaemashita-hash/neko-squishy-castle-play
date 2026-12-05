@@ -1,5 +1,5 @@
-import { materials, USES } from './treasure.js?v=26';
-import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=26';
+import { materials, USES } from './treasure.js?v=27';
+import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=27';
 
 const tau = 2*Math.PI;
 const cached=new Map();

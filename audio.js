@@ -28,7 +28,7 @@ const BATTLE = {
   orbit: [[576,768,0,.12,.093,'triangle'],[765,529,.075,.14,.078,'sine'],[1057,699,.123,.14,.039,'sine']],
   shield: [[243,125,0,.17,.13,'triangle'],[482,538,.016,.19,.072,'sine'],[813,572,.041,.14,.062,'sine']],
   'armor-hit': [[547,539,0,.15,.107,'triangle'],[1207,1150,0,.09,.090,'sine'],[1764,1563,.02,.16,.053,'sine'],[198,111,.01,.09,.074,'sine']],
-  pop: [[238,95,0,.15,.112,'sine'],[312,622,.018,.139,.079,'sine'],[667,454,.103,.099,.06,'sine']],
+  pop: [[238,95,0,.15,.112,'sine'],[312,622,.018,.139,.087,'sine'],[700,1190,.061,.14,.049,'triangle'],[667,454,.103,.099,.06,'sine']],
   coin: [[821,1001,0,.106,.098,'triangle'],[1379,1421,.024,.106,.079,'sine'],[2086,2154,.063,.11,.05,'sine']],
   'loot-tick': [[960,1130,0,.078,.092,'triangle'],[1670,1740,.031,.109,.062,'sine']],
   'loot-paid': [[293,172,0,.135,.103,'triangle'],[784,784,.03,.18,.09,'triangle'],[1047,1047,.11,.20,.084,'sine'],[1568,1568,.19,.34,.082,'sine'],[2093,2093,.28,.24,.049,'sine']],
@@ -157,7 +157,7 @@ export function audioMixer(settings) {
   };
   function update() {
     if (!context) return;
-    fx.gain.setTargetAtTime(settings().sound ? .66 : 0, context.currentTime, .012);
+    fx.gain.setTargetAtTime(settings().sound ? .77 : 0, context.currentTime, .012);
     const key = settings().bgm && !document.hidden && context.state==='running' ? track : null;
     if (!key) { intent++; loading=null; halt(.05); return; }
     if (active?.key===key || loading?.key===key) return;

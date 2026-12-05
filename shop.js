@@ -1,4 +1,4 @@
-import { FURNITURE } from './furniture.js?v=26';
+import { FURNITURE } from './furniture.js?v=27';
 // This shop uses only the same local treasure wallet as ordinary toy draws.
 export const GEM_EXCHANGE = Object.freeze({coins:30,gems:6});
 export const SHOP_LEVEL_CAP = 3;

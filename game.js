@@ -1,28 +1,28 @@
-import { chainFeelTier, chainTones, toyTones } from './feel-steps.js?v=26';
-import { homeRoom } from './home-ui.js?v=26';
-import { homeStageCleared, rememberHomeRecruits } from './home-state.js?v=26';
-import { battleMoment } from './battle-feel.js?v=26';
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=26';
+import { chainFeelTier, chainTones, toyTones } from './feel-steps.js?v=27';
+import { homeRoom } from './home-ui.js?v=27';
+import { homeStageCleared, rememberHomeRecruits } from './home-state.js?v=27';
+import { battleMoment } from './battle-feel.js?v=27';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=27';
 import {
   BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, bossAlertActive, castleUnderAttack, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, chestGuardCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=26';
-import { renderer,paintShopPreview } from './art.js?v=26';
-import { shopRoom } from './shop-ui.js?v=26';
-import { applyShopKit } from './shop.js?v=26';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=26';
-import { canOpen, canOpenBatch, keepsake, LOOT_DIVISOR, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=26';
-import { drawSpecimen } from './squish-art.js?v=26';
-import { toyRoom } from './squish-ui.js?v=26';
-import { toyChestSound } from './squish-sound-extra.js?v=26';
-import { stagePlan } from './waves.js?v=26';
-import { worldPoint } from './viewport.js?v=26';
-import { audioMixer } from './audio.js?v=26';
-import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=26';
-import { fieldQuestion } from './field-quiz.js?v=26';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=26';
-import { kanjiPicture } from './kanji-picture.js?v=26';
+} from './engine.js?v=27';
+import { renderer,paintShopPreview } from './art.js?v=27';
+import { shopRoom } from './shop-ui.js?v=27';
+import { applyShopKit } from './shop.js?v=27';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=27';
+import { canOpen, canOpenBatch, keepsake, LOOT_DIVISOR, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=27';
+import { drawSpecimen } from './squish-art.js?v=27';
+import { toyRoom } from './squish-ui.js?v=27';
+import { toyChestSound } from './squish-sound-extra.js?v=27';
+import { stagePlan } from './waves.js?v=27';
+import { worldPoint } from './viewport.js?v=27';
+import { audioMixer } from './audio.js?v=27';
+import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=27';
+import { fieldQuestion } from './field-quiz.js?v=27';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=27';
+import { kanjiPicture } from './kanji-picture.js?v=27';
 
 const $ = id => document.getElementById(id);
 const storage = {

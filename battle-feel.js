@@ -14,10 +14,11 @@ const moments={
   bank:[.66,117,11,'#8b5c36','#fff0a9'],
   level:[.67,70,9,'#466c9d','#fff0b4'],
   'magnet-land':[.57,91,9,'#8b6739','#fcf4ae'],
+  'enemy-defeat':[.54,52,8,'#af547b','#ffe2f3'],
   'boss-entry':[.91,119,12,'#754264','#ffc68f'],
   'boss-defeat':[1.12,135,16,'#86508a','#ffe89b'],
 };
-const strength={coin:0,bead:0,gem:1,bank:2,level:2,'magnet-land':2,'boss-entry':3,'boss-defeat':4};
+const strength={coin:0,bead:0,gem:1,bank:2,level:2,'magnet-land':2,'enemy-defeat':1,'boss-entry':3,'boss-defeat':4};
 export function battleMoment(fx,kind,x,y){
   const cfg=moments[kind];
   if(!cfg)return;
@@ -84,7 +85,7 @@ export function drawBattleMoments(ctx,fx,soft,visible){
     if(!visible(m.x,m.y,size+45))continue;
     const p=clamp(1-m.life/duration), strong=strength[m.kind]>=2;
     const r=size*(soft?.65:.18+.86*(1-(1-p)**2.6));
-    const shape=m.kind==='bead'?'round':m.kind==='gem'?'diamond':'star';
+    const shape=m.kind==='bead'||m.kind==='enemy-defeat'?'round':m.kind==='gem'?'diamond':'star';
     ctx.save();ctx.translate(m.x,m.y);ctx.globalAlpha=Math.min(.88,(1-p)*1.45);
     const y=strong?2:-5;
     arc(ctx,0,y,r,strong?.52:.68,ink,strong?6:3.6);
