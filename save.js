@@ -1,15 +1,16 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=25';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=25';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=26';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=26';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=25';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=25';
+import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=26';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=26';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=25';
-import { applyShopKit, cleanShop, shopState } from './shop.js?v=25';
+import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=26';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=26';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=26';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
-  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(),
+  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(), home:homeState(),
   settings: { math: 'auto', kanji: DEFAULT_KANJI_RATE, kanjiGrade: 'mixed', sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -74,6 +75,9 @@ function upgradeArena(run) {
     run.allyAt = validNumber(run.allyAt,0,86400) ? run.allyAt : 0;
     run.forgeNext = Number.isInteger(run.forgeNext) && run.forgeNext >= 0 && run.forgeNext <= 2 ? run.forgeNext : 0;
     run.treasurePaid = Number.isInteger(run.treasurePaid) && run.treasurePaid >= -1 && run.treasurePaid <= run.wave ? run.treasurePaid : -1;
+    const receipt=run.rewardLoot;
+    if (!receipt || receipt.wave!==run.wave || run.treasurePaid!==run.wave ||
+        !validInt(receipt.castle,0,1000000) || !validInt(receipt.amount,0,Math.floor(receipt.castle/LOOT_DIVISOR))) delete run.rewardLoot;
     return upgradeProgress(run);
   }
   const dims = run.arena === 3 ? [1040,1127,520,957] : run.arena === 2 ? [780,845,390,718] : [600,650,300,552];
@@ -131,12 +135,14 @@ export function readProfile(storage) {
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
       profile.shop = cleanShop(source.shop);
+      profile.home = cleanHome(source.home,profile.shop.owned);
       if (validInt(source.toyQuestionCount, 0, 1000000)) profile.toyQuestionCount = source.toyQuestionCount;
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
       if (validRun(source.run)) {
         const run=upgradeArena(source.run);
         applyShopKit(profile,run,false);
         profile.run=upgradeGroundLoot(upgradeHero(run));
+        rememberHomeRecruits(profile,run);
       }
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;

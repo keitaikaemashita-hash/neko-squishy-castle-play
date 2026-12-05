@@ -1,12 +1,14 @@
-import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=25';
-import { specimens,TREASURE_COST } from './treasure.js?v=25';
-import { drawSpecimen } from './squish-art.js?v=25';
+import { furniturePicture } from './furniture.js?v=26';
+import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=26';
+import { specimens,TREASURE_COST } from './treasure.js?v=26';
+import { drawSpecimen } from './squish-art.js?v=26';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},
   {id:'weapon',label:'ぶき',symbol:'claw'},
   {id:'companion',label:'おとも へいし',symbol:'flag'},
   {id:'defender',label:'まもり へいし',symbol:'shield'},
+  {id:'furniture',label:'かぐ',symbol:'furniture'},
   {id:'boost',label:'つよさ',symbol:'heart'},
   {id:'gem',label:'ジェムこうかん',symbol:'gem'},
   {id:'gacha',label:'たからばこ',symbol:'chest'},
@@ -16,6 +18,7 @@ const notes={
   weapon:'ぶきを えらぶと、ひっかきの とくちょうが かわるよ。',
   companion:'もちおうに ついてきて、いっしょに てきを たおすよ。',
   defender:'おしろの ちかくに のこって、てきから まもるよ。',
+  furniture:'おへやや おにわに おける かぐだよ。かったら おうちで かざろう！',
   boost:'もちおうの きほんの つよさを あげよう。',
 };
 const glyph={
@@ -27,19 +30,20 @@ const glyph={
   gem:'<path d="M2 9 6 4h12l4 5-10 12Z"/><path d="M2 9h20M6 4l3 5 3 12 3-12 3-5"/>',
   coin:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><path d="M12 9v6"/>',
   chest:'<path d="M3 9a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4v10H3Z"/><path d="M3 10h18m-10 0v5h3v-5M7 6v3m10-3v3"/>',
+  furniture:'<path d="M5 12V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v4m-14 5v3m14-3v3M4 12h16a1 1 0 0 1 1 1v4H3v-4a1 1 0 0 1 1-1Z"/>',
   flag:'<path d="M5 22V3m0 1c6-4 8 4 15 0v11c-7 4-9-4-15 0"/><path d="M10 8h5m-2.5-2.5v5"/>',
   shield:'<path d="m12 2 9 4v6c0 4-4 8-9 10-5-2-9-6-9-10V6Z"/><path d="M12 6v9M8 10h8"/>',
   check:'<path d="m5 12 5 5 9-10"/>',
 };
 const safeAttr=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const icon=(key,extra='')=>'<svg aria-hidden="true" class="shop-icon '+extra+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'+glyph[key]+'</svg>';
-const categoryGlyph={outfit:'shirt',weapon:'claw',boost:'heart',companion:'flag',defender:'shield'};
+const categoryGlyph={outfit:'shirt',weapon:'claw',boost:'heart',companion:'flag',defender:'shield',furniture:'furniture'};
 const soldier=item=>item.category==='companion'||item.category==='defender';
 const unit=currency=>currency==='gems'?'こ':'まい';
 const currencyName=currency=>currency==='gems'?'ジェム':'たからコイン';
 const currencyIcon=currency=>icon(currency==='gems'?'gem':'coin');
 const format=n=>new Intl.NumberFormat('ja-JP').format(n);
-const backText=before=>before==='play'?'たたかいに もどる':before==='reward'?'ごほうびに もどる':'タイトルに もどる';
+const backText=before=>before==='home'?'おうちに もどる':before==='play'?'たたかいに もどる':before==='reward'?'ごほうびに もどる':'タイトルに もどる';
 const quantity=(currency,n)=>format(n)+' '+unit(currency);
 const levelsCount=3;
 
@@ -57,6 +61,7 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
   const announce=(msg)=>'<p class="shop-message" id="shop-status" role="status" aria-live="polite"'+(msg?'':' hidden')+'>'+safeAttr(msg)+'</p>';
   const action=(id,label,cls='primary',attrs='')=>'<button type="button" id="'+id+'" class="button shop-action '+cls+'" '+attrs+'>'+label+'</button>';
   function product(item){
+    const decor=item.category==='furniture';
     const boost=item.category==='boost', level=boost?(profile.shop.levels[item.id]??0):0, limit=boost&&level>=levelsCount;
     const selected=!boost&&equipped(item), has=!boost&&owned(item);
     const price=shopPrice(profile,item), canAfford=Number.isFinite(price)&&balance(item.currency)>=price;
@@ -68,12 +73,14 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
     const dots=boost?'<div class="shop-level" aria-label="レベル '+level+' / '+levelsCount+'">'+
       Array.from({length:levelsCount},(_,i)=>'<i class="'+(i<level?'fill':'')+'" aria-hidden="true"></i>').join('')+'<b>Lv. '+level+' / '+levelsCount+'</b></div>':'';
     const thumb='<div class="shop-item-art" style="--shop-item-color:'+safeColor+'" aria-hidden="true">'+
-      '<div class="shop-product-stamp"'+(paintPreview&&!boost?' data-shop-fallback="'+item.id+'"':'')+'>'+icon(chosen)+'</div>'+
-      (paintPreview&&!boost?'<canvas data-shop-preview="'+item.id+'" width="280" height="112" hidden></canvas>':'')+'</div>';
+      (decor?'<div class="shop-furniture-art">'+furniturePicture(item)+'</div>':
+        '<div class="shop-product-stamp"'+(paintPreview&&!boost?' data-shop-fallback="'+item.id+'"':'')+'>'+icon(chosen)+'</div>'+
+        (paintPreview&&!boost?'<canvas data-shop-preview="'+item.id+'" width="280" height="112" hidden></canvas>':''))+'</div>';
     const cost='<span class="shop-price" data-money="'+item.currency+'">'+currencyIcon(item.currency)+' '+quantity(item.currency,price)+'</span>';
     let cta;
     if(limit)cta='<p class="shop-plain-note">これいじょう あがらないよ</p>';
     else if(selected)cta=soldier(item)?action('shop-remove-'+item.id,'はずす','quiet','aria-label="'+safeAttr(item.name+'を はずす')+'"'):'<p class="shop-plain-note">いま つかっているよ</p>';
+    else if(has&&decor)cta='<p class="shop-plain-note">おうちで かざれるよ</p>';
     else if(has)cta=action('shop-equip-'+item.id,soldier(item)?'はいちする':'そうびする','quiet','aria-label="'+safeAttr(item.name+(soldier(item)?'を はいちする':'を そうびする'))+'"');
     else if(!canAfford&&price>0)cta='<div class="shop-item-cta">'+cost+action('shop-buy-'+item.id,
       'あと '+quantity(item.currency,Math.max(0,price-balance(item.currency))),'quiet','disabled aria-label="'+safeAttr(item.name+'：'+currencyName(item.currency)+'が あと '+quantity(item.currency,Math.max(0,price-balance(item.currency))))+'"')+'</div>';
@@ -226,8 +233,8 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
     on('shop-cancel',()=>onCancel?onCancel():open(before,tab,'',focus));
     on('shop-confirm',()=>{
       const didBuy=apply(()=>item?buyShopItem(profile,item.id):exchangeShopGems(profile,1),item);
-      const nextFocus=didBuy&&item?(item.category==='boost'?'shop-name-'+item.id:'shop-equip-'+item.id):focus;
-      const msg=didBuy?item?(item.category==='boost'?item.name+'が レベルアップ！':item.name+'を かったよ。 '+(soldier(item)?'ここで はいちできるよ。':'ここで そうびできるよ。')):
+      const nextFocus=didBuy&&item?(['boost','furniture'].includes(item.category)?'shop-name-'+item.id:'shop-equip-'+item.id):focus;
+      const msg=didBuy?item?(item.category==='boost'?item.name+'が レベルアップ！':item.name+'を かったよ。 '+(item.category==='furniture'?'おうちで かざれるよ。':soldier(item)?'ここで はいちできるよ。':'ここで そうびできるよ。')):
         'ジェムが '+quantity('gems',GEM_EXCHANGE.gems)+' ふえたよ。':'できなかったよ。 おかねは へっていないよ。';
       open(before,tab,msg,nextFocus);
 

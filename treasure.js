@@ -1,6 +1,6 @@
-import { inCastle } from './engine.js?v=25';
-import { worlds } from './worlds.js?v=25';
-import { gachaDesigns, rewardDesign } from './toy-designs.js?v=25';
+import { inCastle } from './engine.js?v=26';
+import { worlds } from './worlds.js?v=26';
+import { gachaDesigns, rewardDesign } from './toy-designs.js?v=26';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },
@@ -187,6 +187,16 @@ export function openChest(profile,run,source,rng=Math.random,focus=null) {
   box.opened=Math.min(maxCount,box.opened+1);
   return figure;
 }
+export function giftNormalSpecimen(profile, rotation = 0) {
+  const all=variantSpecimens.filter(f=>f.rarity==='normal'&&eligible(profile,f));
+  if(!all.length)return null;
+  const fresh=all.filter(f=>!(profile.treasure.items[f.id]?.stock));
+  const pool=fresh.length?fresh:all;
+  const figure=pool[rotation%pool.length];
+  const item=profile.treasure.items[figure.id]??={stock:0,wear:0,broken:0};
+  item.stock++;
+  return figure;
+}
 export function canOpenBatch(profile,run,source,count=10) {
   if(!valid(count,1,10) || walletFor(profile,run,source)<TREASURE_COST*count) return false;
   const {items}=profile.treasure;
@@ -232,13 +242,16 @@ export function squeeze(profile,id) {
   return {wear,cracked,stock:item.stock,uses:figure.uses,rarity:figure.rarity,unlocked,glitter};
 }
 
+export const LOOT_DIVISOR = 5;
 export function stashLoot(profile,run) {
   if(!['wave','finish'].includes(run.outcome) || run.treasurePaid>=run.wave) return 0;
-  run.treasurePaid=run.wave;
-  const rate=run.outcome==='finish'?8:1;
-  const amount=Math.min(1000000-profile.treasure.coins,rate===8?250:45,
-    Math.floor(rate===8 ? run.coins/rate : run.coins*.30));
-  run.coins-=amount*rate;
+  const castle = run.coins;
+  const amount=Math.min(1000000-profile.treasure.coins,Math.floor(castle/LOOT_DIVISOR));
+  // Wave clears leave the other four fifths for battle upgrades. The final
+  // result cashes out the remaining castle balance at 5:1 before leaving it.
+  run.coins-=amount*(run.outcome==='finish'?LOOT_DIVISOR:1);
   profile.treasure.coins+=amount;
+  run.treasurePaid=run.wave;
+  run.rewardLoot={wave:run.wave,castle,amount};
   return amount;
 }

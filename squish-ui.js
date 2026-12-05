@@ -1,10 +1,11 @@
-import { extraSquishSound } from './squish-sound-extra.js?v=25';
-import { glitterBurst } from './glitter-burst.js?v=25';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=25';
-import { inCastle } from './engine.js?v=25';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=25';
+import { toyFeelTier } from './feel-steps.js?v=26';
+import { extraSquishSound } from './squish-sound-extra.js?v=26';
+import { glitterBurst } from './glitter-burst.js?v=26';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=26';
+import { inCastle } from './engine.js?v=26';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=26';
 
-export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop}) {
+export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop,celebrateTouch}) {
   const el=id=>document.getElementById(id);
   const tag=tier=>'<span class="rarity-tag" data-rarity="'+tier+'">'+rarities[tier].label+'</span>';
   const summary=()=>{
@@ -174,18 +175,30 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       '<ul class="gesture-chips" aria-label="できる さわりかた">'+chips+'</ul>'+
       '<button type="button" class="touch-pad" data-rarity="'+(premium?'keepsake':tier)+'" id="touch-toy" data-finish="'+figure.kind+'" aria-label="'+figure.name+'を おす。スペースキーでも おせます。">'+
       '<span class="touch-hint">'+(premium?'おす・のばす・ねじる':'タップで ぷにっ　スワイプは なんどでも')+'</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
-      '<span id="toy-touch-word" class="touch-word" aria-hidden="true"></span></button>'+
+      '<span id="toy-touch-word" class="touch-word" aria-hidden="true"></span><span class="toy-glisten" aria-hidden="true"><i>✦</i><i>✧</i><i>✦</i></span></button>'+
       '<div class="toy-life'+(premium?'':' break-meter')+'" data-rarity="'+tier+'">'+
       '<meter id="toy-meter" min="0" max="'+uses+'" aria-label="スクイーズの のこり"'+(premium?'':' hidden')+'></meter>'+
       (premium?'':'<progress id="toy-break-meter" max="'+uses+'" value="0" aria-label="おした かず"></progress>')+
       '<strong id="toy-uses"></strong></div><p class="toy-status" id="toy-status" aria-live="polite"></p>'+
       (premium?'':glitterCard(glitterProgress(profile,figure.baseId)))+
-      '<div class="row-actions"><button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>'+
+      '<div class="row-actions">'+(premium?'':'<button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>')+
       button('toy-back',premium?'ごほうびに もどる':returnToRewards?'けっかに もどる':'べつのを さわる')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','このこを さがす'):'')+'</div>');
     const pad=el('touch-toy'),canvas=el('specimen'),word=el('toy-touch-word');
     let pointer=null,origin=0,originY=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
     let swiped=false, gesture='', side=0, vertical=0, twist=0, reach=0, rise=0, rotation=0, soundAt=0, breakSound=false, accumulated=null, glitterShown=false;
     const soft=lessMotion();
+    if(soft)pad.classList.add('calm-feel');
+    let touches=0, glowRank=0;
+    const glints=[...pad.querySelectorAll('.toy-glisten i')];
+    function recordTouch(keepQuiet=false) {
+      const next=toyFeelTier(++touches);
+      if(next===glowRank)return;
+      glowRank=next;
+      pad.dataset.glisten=next;
+      for(const [i,spark] of glints.entries())spark.classList.toggle('lit',i<next);
+      if(!soft&&!keepQuiet)pad.querySelector('.toy-glisten')?.animate([{scale:1},{scale:1.14},{scale:1}],{duration:360});
+      if(!keepQuiet)celebrateTouch?.(next);
+    }
     let pointX=0,pointY=0,dragAt=0,gestureAge=0,pulseAt=0,soundSerial=0;
     let pressNumber=0,oldPressAt=-1000,premHold=false, heldDepth=0, markDepth=0;
     const creep={mochi:.27,jelly:.20,foam:.34,fur:.17,hard:.025,wax:.15}[figure.kind]??.20;
@@ -255,7 +268,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':premium&&gestureAge<.32&&releaseAt>=0?String(Math.max(0,.8-gestureAge*2.5)):'0';
       drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t,
         prep:broken&&t<0,soft,touchPhase,touchAge:gestureAge,touchX:pointX,touchY:pointY,pressure:broken?0:markDepth*(pointer!==null?1:Math.exp(-gestureAge*(figure.kind==='foam'?2.3:figure.kind==='mochi'?5.8:figure.kind==='wax'?5.3:9))),swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
-        shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.abs(rotation)*.9+Math.max(0,nowDepth)*1.42)});
+        shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.abs(rotation)*.9+Math.max(0,nowDepth)*1.42+glowRank*(pointer!==null?.095:.04))});
       if (t>=0&&t<1) glitterBurst(canvas.getContext('2d'),canvas.width,canvas.height,tier,t,soft,figure.kind);
       if (t>=.57&&accumulated&&!glitterShown) {
         glitterShown=true;
@@ -304,6 +317,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       const t=releaseAt-pressAt;
       amount= Math.max(Math.min(1.3,nowDepth/mat.depth),Math.min(1,.50+t/150));
       if(swiped){
+        if(commit&&gesture!=='locked')recordTouch();
         amount*=premium?.83:.27;
         if(commit && premium){word.textContent=gesture==='twist'?'くるりん！':'ぽよん！';play('release',0,amount);}
         if(commit && !premium){
@@ -311,11 +325,13 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
           el('toy-status').textContent=gesture==='locked'?'よこに スワイプ してみよう。':'スワイプは なんどでも！';
         }
       } else if(commit && premium){
+        recordTouch();
         if(premHold)word.textContent='ゆっくり もどる…';
         play('release',0,amount);
       } else if(commit){
         const outcome=squeeze(profile,figure.id);
         if(!outcome)return;
+        recordTouch(outcome.cracked);
         wear=outcome.wear;
         updateLife(wear,outcome.stock);
         save();
@@ -379,7 +395,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       if(e.detail!==0||pointer!==null||breakAt>=0)return;
       press('keyboard',0,0);setTimeout(()=>{if(pad.isConnected && pointer==='keyboard')lift(true);},108);
     });
-    on('toy-sound',()=>{
+    if(!premium)on('toy-sound',()=>{
       profile.settings.sound=!profile.settings.sound;save();soundSync?.();
       el('toy-sound').textContent='おと '+(profile.settings.sound?'オン':'オフ');
       el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);

@@ -1,9 +1,9 @@
-import { battleMoment, strongestHit } from './battle-feel.js?v=25';
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=25';
+import { battleMoment, strongestHit } from './battle-feel.js?v=26';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=26';
 
-import { stagePlan, patternFor } from './waves.js?v=25';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=25';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=25';
+import { stagePlan, patternFor } from './waves.js?v=26';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=26';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=26';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -52,7 +52,9 @@ const TYPES = {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, impact: 0, heroHit: 0, lastHitStyle: null });
+export const CASTLE_ALERT_SECONDS = 2.4;
+export const castleUnderAttack = (run, fx) => run.elapsed < (fx.castleAlertUntil ?? 0);
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -771,6 +773,8 @@ export function tick(run, fx, dt) {
       const damage = TYPES[enemy.type].damage + (enemy.elite ? (run.trial===null&&run.area>=3?2:3) : 0) + Math.floor((run.area + run.wave) / (run.trial===null?5:4)) - Number(isOpening(run, enemy.id - 1));
       run.hp = Math.max(0, run.hp - Math.max(1, damage - Math.ceil(run.castle*.67) - Math.floor(fortRank(run.deposited) / 2)));
       fx.impact = .27;
+      fx.castleHitSerial = (fx.castleHitSerial ?? 0) + 1;
+      fx.castleAlertUntil = run.elapsed + CASTLE_ALERT_SECONDS;
       if (run.hp === 0) {
         run.outcome = 'lost';
         return;

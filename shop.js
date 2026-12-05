@@ -1,3 +1,4 @@
+import { FURNITURE } from './furniture.js?v=26';
 // This shop uses only the same local treasure wallet as ordinary toy draws.
 export const GEM_EXCHANGE = Object.freeze({coins:30,gems:6});
 export const SHOP_LEVEL_CAP = 3;
@@ -60,7 +61,7 @@ const BASE_ITEMS=[
   {id:'speed',category:'boost',name:'すばやさ',description:'いつもより すこし はやく はしれる。',color:'#8eeee5',icon:'⚡',currency:'coins',price:30,prices:[30,49,72],detail:'1だんかい：いどう ＋3%'},
   {id:'power',category:'boost',name:'こうげき',description:'ひっかきが すこし つよくなる。',color:'#ffc46e',icon:'⭐',currency:'gems',price:6,prices:[6,10,14],detail:'1だんかい：こうげき ＋0.6'},
 ];
-export const SHOP_ITEMS=Object.freeze(BASE_ITEMS.map(item=>Object.freeze({...item,...(item.prices?{prices:Object.freeze(item.prices)}:{})})));
+export const SHOP_ITEMS=Object.freeze([...BASE_ITEMS,...FURNITURE].map(item=>Object.freeze({...item,...(item.prices?{prices:Object.freeze(item.prices)}:{})})));
 const byId=new Map(SHOP_ITEMS.map(item=>[item.id,item]));
 export const SHOP_WEAPONS=Object.freeze({
   claw:Object.freeze({range:0,damage:1,count:0}),
@@ -125,7 +126,7 @@ export function buyShopItem(profile,id){
 export function equipShopItem(profile,id){
   if(!profile)return false;
   const item=byId.get(id), s=cleanShop(profile.shop);
-  if(!item||item.category==='boost'||!s.owned.includes(id))return false;
+  if(!item||!(item.category in EQUIPPED)||!s.owned.includes(id))return false;
   s.equipped[item.category]=item.id;
   profile.shop=s;
   applyShopKit(profile,profile.run);

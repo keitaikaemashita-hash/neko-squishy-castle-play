@@ -1,10 +1,10 @@
-import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=25';
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=25';
-import { backingFor, fitView, viewFor } from './viewport.js?v=25';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=25';
+import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=26';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=26';
+import { backingFor, fitView, viewFor } from './viewport.js?v=26';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=26';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=25';
-import { SHOP_ITEMS } from './shop.js?v=25';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=26';
+import { SHOP_ITEMS } from './shop.js?v=26';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -1117,7 +1117,7 @@ function mapDrawer(canvas) {
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height, pad = 12;
   const mx = x => pad + x / width * (w - pad * 2), my = y => pad + y / height * (h - pad * 2);
-  return (run, cx, cy, view, soft, chests) => {
+  return (run, cx, cy, view, soft, chests, castleAlert) => {
     const x = mx(FIELD.gate.x), y = my(FIELD.gate.y);
     ctx.clearRect(0, 0, w, h);
     stroke(ctx, [[x, pad], [x, h - pad]], '#f3ddb07a', 5);
@@ -1138,7 +1138,11 @@ function mapDrawer(canvas) {
       }
       chestMarker(ctx,x,y,chest.opened?5:9,chest.opened);
     }
-    star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
+    if (castleAlert) {
+      ctx.lineWidth = 3;
+      ellipse(ctx,x,y,17,17,'#9c203b','#ffd68e');
+    }
+    star(ctx, x, y, 12, castleAlert ? '#fff2ce' : '#ffdaa1', '#433248', 4);
     if (run.waveTime >= 4 && !rallyActive(run)) for (const pin of patrolPins(run)) {
       const x = mx(pin.x), y = my(pin.y), visited = run.patrolMask & pin.bit;
       ctx.lineWidth = 2;
@@ -1474,7 +1478,7 @@ export function renderer(canvas, invalidate, minimap) {
     }
 
     if (!compactPixels || run.elapsed < lastMapAt || run.elapsed - lastMapAt >= 1/15) {
-      drawMap(run, cx, cy, view, soft, chests);
+      drawMap(run, cx, cy, view, soft, chests, run.elapsed < (effects.castleAlertUntil ?? 0));
       lastMapAt = run.elapsed;
     }
     for(const pin of pins) if (!(run.patrolMask&pin.bit) && !isOnscreen(pin))

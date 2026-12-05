@@ -8,8 +8,9 @@
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=25">
-<link rel="stylesheet" href="./shop.css?v=25">
+<link rel="stylesheet" href="./style.css?v=26">
+<link rel="stylesheet" href="./shop.css?v=26">
+<link rel="stylesheet" href="./home.css?v=26">
 </head>
 <body>
 <main id="game-shell">
@@ -24,6 +25,7 @@
         <button type="button" class="button quiet toy-entry" id="title-book"><span aria-hidden="true">🐾</span><span><strong>ぷにぷにで あそぶ</strong><small>もっている スクイーズ</small></span></button>
         <button type="button" class="button quiet chest-button toy-entry" id="title-chest"><span aria-hidden="true">🏪</span><span><strong>おみせ</strong><small>きせかえ・ぶき・たからばこ</small></span></button>
       </div>
+      <button type="button" class="button quiet home-launch" id="title-room"><span aria-hidden="true">🏠</span> もちおうの おうち</button>
       <button type="button" class="button quiet title-setting-link" id="title-settings">せってい</button>
     </div>
   </div>
@@ -36,6 +38,7 @@
       <div id="field-chest" class="field-chest" hidden><span aria-hidden="true">🔑</span> <span id="field-chest-note">ふれると カギの もんだい</span><small id="field-chest-time" hidden></small></div>
       <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
       <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
+      <div id="castle-warning" class="castle-warning" role="status" hidden><span aria-hidden="true">⚠</span> おしろが こうげき されてる！</div>
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
       <span id="chain" class="chain" hidden></span>
       <div id="magnet-notice" class="magnet-notice" hidden role="status"><span class="magnet-icon" aria-hidden="true">✦</span><div><strong id="magnet-title"></strong><small id="magnet-count"></small></div></div>
@@ -67,6 +70,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=25"></script>
+<script type="module" src="./game.js?v=26"></script>
 </body>
 </html>
