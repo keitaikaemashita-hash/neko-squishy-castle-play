@@ -1,21 +1,21 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=14';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=15';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=14';
-import { renderer } from './art.js?v=14';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=14';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=14';
-import { drawSpecimen } from './squish-art.js?v=14';
-import { toyRoom } from './squish-ui.js?v=14';
-import { stagePlan } from './waves.js?v=14';
-import { worldPoint } from './viewport.js?v=14';
-import { audioMixer } from './audio.js?v=14';
-import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=14';
-import { fieldQuestion } from './field-quiz.js?v=14';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=14';
-import { kanjiPicture } from './kanji-picture.js?v=14';
+} from './engine.js?v=15';
+import { renderer } from './art.js?v=15';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=15';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=15';
+import { drawSpecimen } from './squish-art.js?v=15';
+import { toyRoom } from './squish-ui.js?v=15';
+import { stagePlan } from './waves.js?v=15';
+import { worldPoint } from './viewport.js?v=15';
+import { audioMixer } from './audio.js?v=15';
+import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=15';
+import { fieldQuestion } from './field-quiz.js?v=15';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=15';
+import { kanjiPicture } from './kanji-picture.js?v=15';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -409,10 +409,10 @@ function ask(key) {
   renderQuiz(reward,quiz);
 }
 const BATCH_QUESTIONS=8;
-function askChest(source,before,count=1) {
+function askChest(source,before,count=1,focus=null) {
   const batch=count===10;
-  if(mode!=='chest' || !(batch?canOpenBatch(profile,run,source,count):canOpen(profile,run,source)))return;
-  activeQuiz={key:'chest',quiz:null,source,before,count,answered:0,seen:new Set(), seed:Math.floor(Math.random()*4294967296)};
+  if(mode!=='chest' || (batch&&focus) || !(batch?canOpenBatch(profile,run,source,count):canOpen(profile,run,source,focus)))return;
+  activeQuiz={key:'chest',quiz:null,source,before,count,focus,answered:0,seen:new Set(), seed:Math.floor(Math.random()*4294967296)};
   nextToyQuestion();
 }
 function nextToyQuestion() {
@@ -571,8 +571,9 @@ function answer(choice, text, quiz) {
       showToyBatch(figures,before);
       return;
     }
+    const focus=activeQuiz.focus;
     activeQuiz=null;
-    const figure=openChest(profile,run,source);
+    const figure=openChest(profile,run,source,Math.random,focus);
     if(!figure){toyUI.returnToChest(before);return;}
     profile.correct++;
     profile.toyQuestionCount++;

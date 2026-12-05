@@ -1,0 +1,122 @@
+// Deterministic, canvas-only layer for the 640×430 squishy room.
+// progress: 0 (crack begins) to 1 (all glitter has settled).
+const palettes = {
+  normal: { colors:['#fff3a3','#ffe184','#ffb15a','#fffbea'], dust:44, stars:8, beads:6 },
+  rare: { colors:['#c1ffff','#8deafb','#97bfff','#ffffff'], dust:68, stars:12, beads:9 },
+  super: { colors:['#fff2a0','#f5aaff','#a7eaff','#ffffff','#cab2ff'], dust:94, stars:16, beads:13 }
+};
+const TAU=Math.PI*2;
+const clamp=(v)=>Math.max(0,Math.min(1,v));
+const ease=(v)=>1-(1-v)**3;
+function random(index,salt){
+  let bits=Math.imul((index+1)^(salt*0x6c8e9cf5),0x45d9f3b);
+  bits=Math.imul(bits^(bits>>>16),0x45d9f3b);
+  return ((bits^(bits>>>16))>>>0)/4294967296;
+}
+function star(ctx,x,y,r,turn,inner,points=4){
+  ctx.beginPath();
+  for(let i=0;i<points*2;i++){
+    const angle=turn+i*Math.PI/points, k=i%2?r*inner:r;
+    if(i) ctx.lineTo(x+Math.cos(angle)*k,y+Math.sin(angle)*k);
+    else ctx.moveTo(x+Math.cos(angle)*k,y+Math.sin(angle)*k);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+function dot(ctx,x,y,r){
+  ctx.beginPath();
+  ctx.arc(x,y,r,0,TAU);
+  ctx.fill();
+}
+function jewel(ctx,x,y,r,spin,color,alpha){
+  ctx.save(); ctx.translate(x,y); ctx.rotate(spin);
+  ctx.globalAlpha=alpha;ctx.fillStyle=color;
+  ctx.beginPath();ctx.moveTo(0,-r);ctx.lineTo(r*.94,-r*.22);ctx.lineTo(r*.6,r*.68);
+  ctx.lineTo(0,r);ctx.lineTo(-r*.6,r*.68);ctx.lineTo(-r*.94,-r*.22);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=alpha*.64;ctx.fillStyle='#ffffff';
+  ctx.beginPath();ctx.moveTo(0,-r*.86);ctx.lineTo(r*.62,-r*.22);ctx.lineTo(0,r*.1);
+  ctx.lineTo(-r*.57,-r*.22);ctx.closePath();ctx.fill();
+  ctx.globalAlpha=alpha*.23;ctx.fillStyle='#444172';
+  ctx.beginPath();ctx.moveTo(0,r*.1);ctx.lineTo(r*.94,-r*.22);ctx.lineTo(r*.6,r*.68);
+  ctx.lineTo(0,r);ctx.closePath();ctx.fill();ctx.restore();
+}
+export function glitterBurst(ctx,width,height,rarity,progress,soft=false){
+  if(!ctx || !(width>0 && height>0) || !Number.isFinite(progress) || progress<0 || progress>=1) return;
+  const p=progress, tier=rarity==='rare'||rarity==='super'?rarity:'normal', palette=palettes[tier];
+  const colors=palette.colors, cx=width*.5, cy=height*.45;
+  const scale=Math.min(width/640,height/430);
+  if(!Number.isFinite(scale) || scale<=0) return;
+  const fade=Math.sin(Math.PI*clamp(p/.97))**.62;
+  const reachBoost=tier==='super'?1.64:tier==='rare'?1.25:1;
+  const dist=(soft?.44:ease(clamp(p/.66)))*reachBoost;
+  ctx.save();
+  if(!soft&&tier!=='normal'){
+    const radius=(50+ease(p)*132)*reachBoost*scale;
+    ctx.lineWidth=(tier==='super'?2.9:1.7)*scale;
+    for(let i=0;i<(tier==='super'?10:1);i++){
+      const begin=tier==='super'?i*TAU/10+p*.42:0;
+      ctx.beginPath();
+      ctx.ellipse(cx,cy+27*scale,radius,radius*.46,-.12,begin,begin+(tier==='super'?.46:TAU));
+      ctx.strokeStyle=colors[i%colors.length];
+      ctx.globalAlpha=fade*(tier==='super'?.51:.37)*(1-p*.6);
+      ctx.stroke();
+    }
+  }
+
+  // The dense core graduates into specks that spread and fall at different rates.
+  for(let i=0;i<(soft?Math.ceil(palette.dust*.60):palette.dust);i++){
+    const angle=random(i,3)*TAU, reach=16+random(i,4)*173;
+    const x=cx+Math.cos(angle)*reach*dist*scale;
+    const y=cy+(Math.sin(angle)*reach*.73*dist+(soft?0:p*p*66))*scale;
+    const blink=soft?.62:.61+.23*Math.sin(p*(13+random(i,11)*9)+i*1.7);
+    const radius=(.65+random(i,12)**2*2.05)*scale;
+    ctx.globalAlpha=fade*blink;
+    ctx.fillStyle=colors[i%colors.length];
+    dot(ctx,x,y,radius);
+    if(i%9===0){ ctx.globalAlpha*=.55; dot(ctx,x-3*scale,y+2*scale,radius*.62); }
+  }
+
+  // Larger shapes stay readable even at iPhone sizes. Never strobe the room.
+  for(let i=0;i<(soft?Math.ceil(palette.stars*.57):palette.stars);i++){
+    const angle=i*2.39996-.4, radius=58+random(i,14)*115;
+    const x=cx+Math.cos(angle)*radius*dist*scale;
+    const y=cy+(Math.sin(angle)*radius*.65*dist+(soft?0:p*p*24))*scale;
+    const gleam=soft?.69:.70+.22*Math.sin(8*p+i*2.3);
+    ctx.fillStyle=colors[i%colors.length];ctx.globalAlpha=fade*gleam;
+    const r=(4.6+random(i,15)*7.2)*scale*(.85+gleam*.27)*(tier==='super'?1.55:tier==='rare'?1.21:1);
+    star(ctx,x,y,r,(soft?0:p*.62)*(i%2?1:-1)-Math.PI/2,.29,i%3===0?5:4);
+    ctx.fillStyle='#fffef6';ctx.globalAlpha*=.60;
+    star(ctx,x,y,r*.47,-Math.PI/2,.3);
+  }
+
+  // Beads fly, touch a shared floor plane, and make one visibly smaller bounce.
+  for(let i=0;i<(soft?Math.ceil(palette.beads*.50):palette.beads);i++){
+    const vx=(i%2?1:-1)*(44+random(i,17)*151), rate=.76+random(i,18)*.28;
+    const travel=p*rate, floor=height*.77;
+    const contact=.53+random(i,20)*.11;
+    let x=cx+(soft?vx*.33:vx*ease(clamp(travel*1.2))*reachBoost)*scale;
+    let y;
+    if (soft) y=cy+scale*(37+i*13);
+    else if(travel<contact){
+      const f=travel/contact;
+      y=cy+(floor-cy)*f**2-Math.sin(Math.PI*f)*(46+random(i,21)*44)*scale;
+    }else{
+      const f=clamp((travel-contact)/.27);
+      y=floor-Math.sin(Math.PI*f)*(19+random(i,21)*15)*scale;
+    }
+    const settle=soft?0:clamp((p-.76)/.23);
+    x=x+(cx-x)*settle*.32;
+    jewel(ctx,x,y,(4.4+random(i,19)*3.9)*scale*(tier==='super'?1.43:tier==='rare'?1.17:1),(soft?.2:travel*4.8)*(i%2?1:-1),colors[i%colors.length],fade*.92);
+  }
+  if(!soft && tier!=='normal' && p>.65){
+    // A few surviving motes arc inward at the very end (never a screen flash).
+    const end=clamp((p-.65)/.35), goal=height*.75;
+    for(let i=0;i<3;i++){
+      const side=i%2?-1:1, x=cx+side*(145+i*11)*scale*(1-end)**1.55;
+      const y=goal-Math.sin(Math.PI*end)*(31+i*12)*scale;
+      ctx.globalAlpha=Math.sin(Math.PI*end)*.63;ctx.fillStyle=colors[i];
+      star(ctx,x,y,(2.8+i*.5)*scale,-Math.PI/2,.32);
+    }
+  }
+  ctx.restore();
+}

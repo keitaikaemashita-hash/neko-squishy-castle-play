@@ -1,10 +1,10 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=14';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=14';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=15';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=15';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=14';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=14';
+import { cleanTreasure, treasureState } from './treasure.js?v=15';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=15';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=14';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=15';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({

@@ -1,4 +1,4 @@
-import { FIELD } from './worlds.js?v=14';
+import { FIELD } from './worlds.js?v=15';
 
 // Skills are additive. No skill selection is required during combat.
 export const ATTACKS = Object.freeze({
