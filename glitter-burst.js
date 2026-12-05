@@ -40,7 +40,54 @@ function jewel(ctx,x,y,r,spin,color,alpha){
   ctx.beginPath();ctx.moveTo(0,r*.1);ctx.lineTo(r*.94,-r*.22);ctx.lineTo(r*.6,r*.68);
   ctx.lineTo(0,r);ctx.closePath();ctx.fill();ctx.restore();
 }
-export function glitterBurst(ctx,width,height,rarity,progress,soft=false){
+function materialCascade(ctx,cx,cy,scale,p,tier,colors,kind,soft) {
+  const shard=kind==='hard'||kind==='wax', fluff=kind==='fur'||kind==='foam', bubble=kind==='jelly';
+  const strength=tier==='super'?1.36:tier==='rare'?1.13:1;
+  const build=clamp(p/.13), fall=clamp((p-.09)/.51);
+  const pulse=build*(1-fall)**1.6;
+  const phase=clamp((p-.21)/.76), envelope=Math.sin(phase*Math.PI)**1.35;
+  if(pulse>.003){
+    // Local bloom behind the sparks: small and soft-edged, never a flash over the canvas.
+    const r=(soft?101:93+fall*47)*strength*scale;
+    const bloom=ctx.createRadialGradient(cx,cy,13*scale,cx,cy,r);
+    bloom.addColorStop(0,'#fff9ebaa');bloom.addColorStop(.42,colors[0]+'75');bloom.addColorStop(1,'transparent');
+    ctx.globalAlpha=pulse*(soft?.30:.58);ctx.fillStyle=bloom;dot(ctx,cx,cy,r);
+    if(!soft){
+      ctx.lineCap='round';
+      for(let i=0;i<(tier==='super'?16:10);i++){
+        const a=i*TAU/(tier==='super'?16:10)+random(i,22)*.1;
+        const from=(23+fall*93)*scale, ray=(37+random(i,23)*103)*strength*scale;
+        ctx.globalAlpha=pulse*(.35+random(i,24)*.43);
+        ctx.strokeStyle=colors[i%colors.length];ctx.lineWidth=(shard?1.7:2.8)*scale;
+        ctx.beginPath();ctx.moveTo(cx+Math.cos(a)*from,cy+Math.sin(a)*from*.67);
+        if(shard)ctx.lineTo(cx+Math.cos(a)*(from+ray*.55),cy+Math.sin(a)*(from+ray*.55)*.71+i%3*9*scale);
+        ctx.lineTo(cx+Math.cos(a)*(from+ray),cy+Math.sin(a)*(from+ray)*.68);ctx.stroke();
+      }
+    }
+  }
+  if(envelope<.003)return;
+  const n=soft?6:tier==='super'?23:tier==='rare'?16:11;
+  for(let i=0;i<n;i++){
+    const a=i*2.39996,spread=(56+random(i,30)*116)*strength*scale;
+    const travel=soft?.68:.44+Math.sqrt(phase)*.65;
+    const x=cx+Math.cos(a)*spread*travel;
+    const y=cy+Math.sin(a)*spread*travel*.71+(soft?0:phase**2*(fluff?-65:111)*scale);
+    const r=(3+random(i,29)*7)*strength*scale;
+    ctx.globalAlpha=envelope*(.44+random(i,31)*.32)*(soft?.85:1);
+    ctx.fillStyle=colors[(i+1)%colors.length];
+    if(shard) {
+      ctx.save(); ctx.translate(x,y);ctx.rotate(a+(soft?0:phase*6));
+      ctx.beginPath();ctx.moveTo(r*1.55,-r*.4);ctx.lineTo(-r*.9,-r*.58);ctx.lineTo(-r*.57,r);ctx.closePath();ctx.fill();ctx.restore();
+    } else if(fluff){
+      dot(ctx,x,y,r*.76);ctx.globalAlpha*=.69;dot(ctx,x+r*.53,y+r*.3,r*.44);dot(ctx,x-r*.58,y+r*.33,r*.32);
+    } else if(bubble){
+      ctx.strokeStyle=ctx.fillStyle;ctx.lineWidth=1.65*scale;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.stroke();
+      dot(ctx,x-r*.29,y-r*.32,r*.20);
+    } else if(i%3===0) star(ctx,x,y,r*1.2,a,.34,5);
+    else dot(ctx,x,y,r*.48);
+  }
+}
+export function glitterBurst(ctx,width,height,rarity,progress,soft=false,kind=''){
   if(!ctx || !(width>0 && height>0) || !Number.isFinite(progress) || progress<0 || progress>=1) return;
   const p=progress, tier=rarity==='rare'||rarity==='super'?rarity:'normal', palette=palettes[tier];
   const colors=palette.colors, cx=width*.5, cy=height*.45;
@@ -50,6 +97,7 @@ export function glitterBurst(ctx,width,height,rarity,progress,soft=false){
   const reachBoost=tier==='super'?1.64:tier==='rare'?1.25:1;
   const dist=(soft?.44:ease(clamp(p/.66)))*reachBoost;
   ctx.save();
+  materialCascade(ctx,cx,cy,scale,p,tier,colors,kind,soft);
   if(!soft&&tier!=='normal'){
     const radius=(50+ease(p)*132)*reachBoost*scale;
     ctx.lineWidth=(tier==='super'?2.9:1.7)*scale;
@@ -108,13 +156,13 @@ export function glitterBurst(ctx,width,height,rarity,progress,soft=false){
     x=x+(cx-x)*settle*.32;
     jewel(ctx,x,y,(4.4+random(i,19)*3.9)*scale*(tier==='super'?1.43:tier==='rare'?1.17:1),(soft?.2:travel*4.8)*(i%2?1:-1),colors[i%colors.length],fade*.92);
   }
-  if(!soft && tier!=='normal' && p>.65){
+  if(!soft && p>.65){
     // A few surviving motes arc inward at the very end (never a screen flash).
     const end=clamp((p-.65)/.35), goal=height*.75;
-    for(let i=0;i<3;i++){
+    for(let i=0;i<(tier==='super'?7:tier==='rare'?5:3);i++){
       const side=i%2?-1:1, x=cx+side*(145+i*11)*scale*(1-end)**1.55;
       const y=goal-Math.sin(Math.PI*end)*(31+i*12)*scale;
-      ctx.globalAlpha=Math.sin(Math.PI*end)*.63;ctx.fillStyle=colors[i];
+      ctx.globalAlpha=Math.sin(Math.PI*end)*.63;ctx.fillStyle=colors[i%colors.length];
       star(ctx,x,y,(2.8+i*.5)*scale,-Math.PI/2,.32);
     }
   }

@@ -109,5 +109,5 @@ export function audioMixer(settings) {
     last.set(key,now);notes(CUES[key],scale);
   }
   const chirp=(tones,gain=.047)=>notes(tones.map((note,i)=>[note,note,i*.065,.145,gain,'sine']));
-  return { unlock,play,update,chirp,cue,stop:()=>{ intent++;loading=null;halt(.04); } };
+  return { unlock,play,update,chirp,cue,effectsOutput:()=>fx,stop:()=>{ intent++;loading=null;halt(.04); } };
 }

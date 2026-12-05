@@ -1,8 +1,8 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=15';
-import { backingFor, fitView, viewFor } from './viewport.js?v=15';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=15';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=16';
+import { backingFor, fitView, viewFor } from './viewport.js?v=16';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=16';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=15';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=16';
 
 const { width, height } = FIELD;
 const plum = '#56354f';

@@ -1,9 +1,10 @@
-import { glitterBurst } from './glitter-burst.js?v=15';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=15';
-import { inCastle } from './engine.js?v=15';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=15';
+import { extraSquishSound } from './squish-sound-extra.js?v=16';
+import { glitterBurst } from './glitter-burst.js?v=16';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=16';
+import { inCastle } from './engine.js?v=16';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=16';
 
-export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
+export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync}) {
   const el=id=>document.getElementById(id);
   const tag=tier=>'<span class="rarity-tag" data-rarity="'+tier+'">'+rarities[tier].label+'</span>';
   const summary=()=>{
@@ -159,13 +160,13 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     if(premium&&!profile.collection.includes(figure.sourceId))return (returnToRewards??(()=>oldBook(before,figure.area)))();
     if(!item?.stock)return gallery(before,figure.area,figure.rarity??'normal',exitedFromChest);
     const mat=materials[figure.kind], tier=figure.rarity??'normal', uses=figure.uses??USES;
-    const verticalOK=premium||tier!=='normal', diagonalOK=tier==='super';
-    const chips=['↔ よこに のばす',...(verticalOK?['↕ たてに ひっぱる']:[]),...(diagonalOK?['⤢ ななめに ねじる']:[])].map(t=>'<li>'+t+'</li>').join('');
+    const verticalOK=premium||tier!=='normal', diagonalOK=premium||tier==='super';
+    const chips=['↔ よこに のばす',...(verticalOK?['↕ たてに ひっぱる']:[]),...(diagonalOK?['⤢ ななめに ねじる']:[]),...(premium?['● ながおしで じんわり']:[])].map(t=>'<li>'+t+'</li>').join('');
     openPanel('squish-room',heading(figure.name)+
       '<div class="toy-label">'+(premium?'':tag(tier))+'<span class="toy-material">'+figure.family+' ・ '+mat.name+'</span><span class="muted">'+mat.description+'</span></div>'+
       '<ul class="gesture-chips" aria-label="できる さわりかた">'+chips+'</ul>'+
-      '<button type="button" class="touch-pad" data-rarity="'+(premium?'keepsake':tier)+'" id="touch-toy" aria-label="'+figure.name+'を おす。スペースキーでも おせます。">'+
-      '<span class="touch-hint">タップで ぷにっ　スワイプは なんどでも</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
+      '<button type="button" class="touch-pad" data-rarity="'+(premium?'keepsake':tier)+'" id="touch-toy" data-finish="'+figure.kind+'" aria-label="'+figure.name+'を おす。スペースキーでも おせます。">'+
+      '<span class="touch-hint">'+(premium?'おす・のばす・ねじる':'タップで ぷにっ　スワイプは なんどでも')+'</span><canvas width="640" height="430" id="specimen" aria-hidden="true"></canvas>'+
       '<span id="toy-touch-word" class="touch-word" aria-hidden="true"></span></button>'+
       '<div class="toy-life'+(premium?'':' break-meter')+'" data-rarity="'+tier+'">'+
       '<meter id="toy-meter" min="0" max="'+uses+'" aria-label="スクイーズの のこり"'+(premium?'':' hidden')+'></meter>'+
@@ -178,6 +179,14 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     let pointer=null,origin=0,originY=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
     let swiped=false, gesture='', side=0, vertical=0, twist=0, reach=0, rise=0, rotation=0, soundAt=0, breakSound=false, accumulated=null, glitterShown=false;
     const soft=lessMotion();
+    let pointX=0,pointY=0,dragAt=0,gestureAge=0,pulseAt=0,soundSerial=0;
+    let pressNumber=0,oldPressAt=-1000,premHold=false;
+    const limits=v=>Math.max(-1,Math.min(1,v));
+    function point(x,y) {
+      const rect=pad.getBoundingClientRect();
+      pointX=limits((x-rect.x)/Math.max(1,rect.width)*2-1);
+      pointY=limits((y-rect.y)/Math.max(1,rect.height)*2-1);
+    }
     function updateLife(used, stock) {
       el('toy-meter').value=premium?uses:uses-used;
       if(!premium){
@@ -192,17 +201,24 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     function animate(now) {
       if(!pad.isConnected)return;
       const dt=Math.min(.05, Math.max(.001,(now-last)/1000));last=now;
-      const breaking=breakAt>=0, beat=breaking?now-breakAt:0, hold=soft?38:90;
+      const breaking=breakAt>=0, beat=breaking?now-breakAt:0, hold=soft?42:tier==='super'?140:104;
       if (breaking) {
         nowDepth=Math.max(mat.depth*.88,nowDepth*.95);
         if(beat>=hold && !breakSound){
           breakSound=true;pad.classList.remove('tactile-prebreak');pad.classList.add('tactile-cracked');
-          word.textContent=figure.kind==='wax'||figure.kind==='hard'?'ぱきん！':'ぱふっ！';
+          word.textContent=tier==='super'?'きらっ ぱぁん！':figure.kind==='wax'||figure.kind==='hard'?'ぱきん！':tier==='rare'?'ぱぁん！':'ぱふっ！';
           play('break',wear);
         }
       } else if (pointer!==null) {
         const warm=figure.kind==='wax' ? 1 + Math.min(1,wear/7)*.32 : 1;
-        const goal=(swiped?mat.depth*.20:mat.depth)*(soft?.78:1)*warm;
+        const age=(now-pressAt)/1000;
+        if(premium&&!swiped&&age>.38){
+          if(!premHold){premHold=true;word.textContent={clear:'ぷくっ…',lacquer:'とろぉ…',glitter:'きらきら…',glow:'ぽわぁ…',mirror:'すべる…',opal:'ゆらゆら…'}[figure.kind]??'むにぃ…';}
+          if(now>=pulseAt&&age<5){play('pulse',0,.46+Math.min(.33,age*.10));pulseAt=now+380;}
+        }
+        const deep=premium&&!swiped?1+Math.min(.37,Math.max(0,age-.12)*.27):1;
+        const jiggle=premium&&!soft&&!swiped?Math.sin(age*13)*Math.max(0,Math.min(.038,age*.033)):0;
+        const goal=(swiped?mat.depth*(premium?.32:.20):mat.depth*deep)*(soft?.78:1)*warm+jiggle;
         nowDepth+=(goal-nowDepth)*(1-Math.exp(-mat.press*dt));
         reach+=(side-reach)*(1-Math.exp(-18*dt));
         rise+=(vertical-rise)*(1-Math.exp(-18*dt));
@@ -210,16 +226,21 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       } else if (releaseAt>=0) {
         nowDepth=releaseDepth(figure,(now-releaseAt)/1000,amount,soft);
         const age=(now-releaseAt)/1000;
-        const settle=Math.exp(-age*7)*(soft?1:Math.cos(age*19));
+        const settle=Math.exp(-age*(premium?4.6:7))*(soft?1:Math.cos(age*(premium?14:19)));
         reach=side*settle;rise=vertical*settle;rotation=twist*settle;
       }
-      const broken=breaking, t=broken&&beat>=hold?Math.min(1,(beat-hold)/(soft?240:880)):-1;
-      word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':'0';
+      const broken=breaking, t=broken&&beat>=hold?Math.min(1,(beat-hold)/(soft?280:tier==='super'?1290:tier==='rare'?1160:1030)):-1;
+      const touchPhase=pointer!==null?(swiped?'drag':'press'):releaseAt>=0?'release':'idle';
+      gestureAge=Math.max(0,(now-(touchPhase==='drag'?dragAt:touchPhase==='release'?releaseAt:pressAt))/1000);
+      const touchGesture=gesture||(premHold?'hold':'press');
+      if(pad.dataset.touch!==touchPhase)pad.dataset.touch=touchPhase;
+      if(pad.dataset.gesture!==touchGesture)pad.dataset.gesture=touchGesture;
+      word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':premium&&gestureAge<.32&&releaseAt>=0?String(Math.max(0,.8-gestureAge*2.5)):'0';
       drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t,
-        prep:broken&&t<0,soft,swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
+        prep:broken&&t<0,soft,touchPhase,touchAge:gestureAge,touchX:pointX,touchY:pointY,swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
         shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.abs(rotation)*.9+Math.max(0,nowDepth)*1.42)});
-      if (t>=0&&t<1) glitterBurst(canvas.getContext('2d'),canvas.width,canvas.height,tier,t,soft);
-      if (t>=.45&&accumulated&&!glitterShown) {
+      if (t>=0&&t<1) glitterBurst(canvas.getContext('2d'),canvas.width,canvas.height,tier,t,soft,figure.kind);
+      if (t>=.57&&accumulated&&!glitterShown) {
         glitterShown=true;
         const next=accumulated.next;
         const meter=el('glitter-meter');
@@ -228,26 +249,34 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         const card=el('family-glitter');
         card.dataset.tier=next?.tier??'super';card.classList.add('glitter-earned');
       }
-      if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<2200 && (Math.abs(nowDepth)>.0006 || Math.abs(reach)+Math.abs(rise)+Math.abs(rotation)>.006))) raf=requestAnimationFrame(animate);
+      if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<2200 && ((premium&&now-releaseAt<1060) || Math.abs(nowDepth)>.0006 || Math.abs(reach)+Math.abs(rise)+Math.abs(rotation)>.006))) raf=requestAnimationFrame(animate);
       else {
-        if(!broken) drawSpecimen(canvas,figure,{wear});
+        if(!broken){pad.dataset.touch='idle';drawSpecimen(canvas,figure,{wear});}
         raf=0;
       }
     }
     const paint=()=>{ if(!raf){last=performance.now();raf=requestAnimationFrame(animate);} };
     const play=(phase,used=wear,power=1)=>{
-      if(!profile.settings.sound)return;
+      if(!profile.settings.sound||document.hidden)return;
       const audio=soundReady();
-      if(audio?.state==='running')tactileSound(audio,figure,phase,used,power);
-      else if(audio?.state==='suspended') void audio.resume().then(()=>{
-        if(pad.isConnected && profile.settings.sound)tactileSound(audio,figure,phase,used,power);
-      }).catch(()=>{});
+      const style={kind:gesture==='horizontal'?(side<0?'left':'right'):gesture==='vertical'?(vertical<0?'up':'down'):(gesture||'hold'),dx:side,dy:vertical};
+      const params={power,wear:used,gesture:style,serial:++soundSerial};
+      const synth=()=>{
+        if(!pad.isConnected||!profile.settings.sound||document.hidden)return;
+        if(premium||phase==='break')extraSquishSound(audio,figure,phase,{...params,output:soundOutput?.()});
+        else tactileSound(audio,figure,phase,used,power);
+      };
+      if(audio?.state==='running')synth();
+      else if(audio?.state==='suspended') void audio.resume().then(synth).catch(()=>{});
     };
     const press=(id,x,y)=>{
       if(pointer!==null||breakAt>=0)return;
       pointer=id;origin=x;originY=y;drag=0;side=0;vertical=0;twist=0;reach=0;rise=0;rotation=0;swiped=false;gesture='';pressAt=performance.now();releaseAt=-1;
-      word.textContent=mat.verb;
-      play('press');paint();
+      if(id==='keyboard'){pointX=0;pointY=0;} else if(premium)point(x,y);
+      dragAt=pressAt;pulseAt=pressAt+420;premHold=false;
+      pressNumber=pressAt-oldPressAt<290?Math.min(4,pressNumber+1):1;oldPressAt=pressAt;
+      word.textContent=premium&&pressNumber>1?'ぷにぷに！':mat.verb;
+      play('press',wear,premium?Math.min(1,.64+pressNumber*.09):1);paint();
     };
     const lift=(commit)=>{
       if(pointer===null)return;
@@ -255,9 +284,11 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       const t=releaseAt-pressAt;
       amount= Math.max(Math.min(1.3,nowDepth/mat.depth),Math.min(1,.50+t/150));
       if(swiped){
-        amount*=.27;
+        amount*=premium?.83:.27;
+        if(commit && premium){word.textContent=gesture==='twist'?'くるりん！':'ぽよん！';play('release',0,amount);}
         if(commit && !premium)el('toy-status').textContent=gesture==='locked'?'よこに スワイプ してみよう。':'スワイプは なんどでも！';
       } else if(commit && premium){
+        if(premHold)word.textContent='ゆっくり もどる…';
         play('release',0,amount);
       } else if(commit){
         const outcome=squeeze(profile,figure.id);
@@ -289,24 +320,31 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     const move=e=>{
       if(pointer!==e.pointerId)return;
       const dx=e.clientX-origin,dy=e.clientY-originY;
+      if(premium) point(e.clientX,e.clientY);
       if(!swiped&&Math.hypot(dx,dy)>11){
-        swiped=true;
-        if(premium)gesture='free';
-        else if(Math.abs(dx)>Math.abs(dy)*1.65)gesture='horizontal';
+        swiped=true;dragAt=performance.now();
+        if(Math.abs(dx)>Math.abs(dy)*1.65)gesture='horizontal';
         else if(Math.abs(dy)>Math.abs(dx)*1.65)gesture=verticalOK?'vertical':'locked';
         else gesture=diagonalOK?'twist':verticalOK?(Math.abs(dx)>=Math.abs(dy)?'horizontal':'vertical'):'horizontal';
-        word.textContent={free:'きらり！',horizontal:'びよーん',vertical:'ぐいーっ',twist:'くるり！',locked:'↔ よこに'}[gesture];
+        word.textContent={horizontal:'びよーん',vertical:'ぐいーっ',twist:'くるり！',locked:'↔ よこに'}[gesture];
+        if(premium){
+          side=gesture==='horizontal'?Math.sign(dx)*.25:0;
+          vertical=gesture==='vertical'?Math.sign(dy)*.25:0;
+        }
         if(gesture!=='locked')play('swipe');soundAt=performance.now();
       }
       if(swiped&&gesture!=='locked'){
         const x=Math.max(-1,Math.min(1,dx/Math.max(52,pad.clientWidth*.27)));
         const y=Math.max(-1,Math.min(1,dy/Math.max(52,pad.clientHeight*.31)));
-        drag=gesture==='free'||gesture==='horizontal'?x:0;
-        side=gesture==='free'||gesture==='horizontal'?x:0;
-        vertical=gesture==='free'||gesture==='vertical'?y:0;
+        drag=gesture==='horizontal'?x:0;
+        side=gesture==='horizontal'?x:0;
+        vertical=gesture==='vertical'?y:0;
         twist=gesture==='twist'?Math.sign(dx || 1)*(dy<0?-1:1)*Math.min(1,(Math.abs(x)+Math.abs(y))*.91):0;
         const now=performance.now();
-        if(now-soundAt>225 && Math.hypot(e.movementX||0,e.movementY||0)>5){play('swipe',wear,.7);soundAt=now;}
+        const intensity=Math.hypot(x,y);
+        if(now-soundAt>(premium?175:225) && (premium?intensity>.30:Math.hypot(e.movementX||0,e.movementY||0)>5)){
+          play('swipe',wear,Math.min(.94,.46+intensity*.33));soundAt=now;
+        }
       }
 
     };
@@ -318,7 +356,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       press('keyboard',0,0);setTimeout(()=>{if(pad.isConnected && pointer==='keyboard')lift(true);},108);
     });
     on('toy-sound',()=>{
-      profile.settings.sound=!profile.settings.sound;save();
+      profile.settings.sound=!profile.settings.sound;save();soundSync?.();
       el('toy-sound').textContent='おと '+(profile.settings.sound?'オン':'オフ');
       el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);
       if(profile.settings.sound)play('press',wear);

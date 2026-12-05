@@ -1,7 +1,7 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=15';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=16';
 
-import { stagePlan, patternFor } from './waves.js?v=15';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=15';
+import { stagePlan, patternFor } from './waves.js?v=16';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=16';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;

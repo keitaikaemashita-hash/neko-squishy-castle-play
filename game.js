@@ -1,21 +1,21 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=15';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=16';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=15';
-import { renderer } from './art.js?v=15';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=15';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=15';
-import { drawSpecimen } from './squish-art.js?v=15';
-import { toyRoom } from './squish-ui.js?v=15';
-import { stagePlan } from './waves.js?v=15';
-import { worldPoint } from './viewport.js?v=15';
-import { audioMixer } from './audio.js?v=15';
-import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=15';
-import { fieldQuestion } from './field-quiz.js?v=15';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=15';
-import { kanjiPicture } from './kanji-picture.js?v=15';
+} from './engine.js?v=16';
+import { renderer } from './art.js?v=16';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=16';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=16';
+import { drawSpecimen } from './squish-art.js?v=16';
+import { toyRoom } from './squish-ui.js?v=16';
+import { stagePlan } from './waves.js?v=16';
+import { worldPoint } from './viewport.js?v=16';
+import { audioMixer } from './audio.js?v=16';
+import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=16';
+import { fieldQuestion } from './field-quiz.js?v=16';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=16';
+import { kanjiPicture } from './kanji-picture.js?v=16';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -784,7 +784,7 @@ dialog.addEventListener('cancel', event => {
   else panel.querySelector('#toy-back,#gallery-back,#batch-done,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
 });
 const toyUI=toyRoom({
-  profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:(before,area,back)=>showBook(before,area,back??(()=>toyUI.gallery(before,area))),askChest,lessMotion:halfMotion,
+  profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:(before,area,back)=>showBook(before,area,back??(()=>toyUI.gallery(before,area))),askChest,lessMotion:halfMotion,soundOutput:audio.effectsOutput,soundSync:audio.update,
   soundReady:audioReady,
   goBack:before=>{if(before==='play')resume();else if(before==='reward')showReward(false);else home();},
 });
