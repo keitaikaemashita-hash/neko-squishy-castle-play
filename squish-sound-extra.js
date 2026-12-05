@@ -186,17 +186,124 @@ function breakSound({tone,hiss,rng},figure,wear) {
   }
 }
 
+const gachaMaterials={
+  mochi:{body:158,air:970,span:.16}, jelly:{body:213,air:1370,span:.19},
+  wax:{body:175,air:3450,span:.13}, hard:{body:303,air:2870,span:.085},
+  fur:{body:104,air:2450,span:.19}, foam:{body:90,air:580,span:.26},
+};
+function gachaTouch({tone,hiss,rng},figure,phase,{kind,sign},wear) {
+  const {body,air,span}=gachaMaterials[figure.kind];
+  const brittle=figure.kind==='wax'||figure.kind==='hard';
+  const soft=figure.kind==='foam'||figure.kind==='fur';
+  const rubber=figure.kind==='mochi'||figure.kind==='jelly';
+  const rank=figure.rarity==='super'?2:figure.rarity==='rare'?1:0;
+  const near=wear>=Math.max(1,(figure.uses??(10+rank*10))-2);
+  if(phase==='tension'){
+    if(brittle)for(let i=0;i<3;i++)hiss(i*.024,air*(.72+i*.19),air*(1+i*.19),.034,.115-i*.02,2);
+    else tone(0,body*.83,body*.58,.115,.11,'triangle',.032,body*1.4);
+    return;
+  }
+  if(phase==='glitter'){
+    for(let i=0;i<2+rank*2;i++){
+      const f=659*[1,1.25,1.50,2,2.5,3][i], d=i*.05;
+      tone(d,f*.98,f,.15+rank*.025,.092-i*.007);
+      hiss(d+.013,f*3,f*2.4,.042,.06,2.6);
+    }
+    return;
+  }
+  if(phase==='swipe'){
+    if(kind==='twist'){
+      tone(0,body*1.6,body*1.42,.20,.13,'triangle',.022,body*(sign<0?.72:2.5));
+      hiss(.017,air*.78,air*1.28,.16,.15,1.2);
+    }else if(kind==='vertical'){
+      const up=sign<0;
+      tone(0,body*(up?.75:2.05),body*(up?2.25:.55),.165,.15,'sine',.024);
+      hiss(.012,air*(up?.62:1.24),air*(up?1.44:.61),.145,.12,1.4);
+    }else{
+      tone(0,body*(sign>0?1.55:.92),body*(sign>0?.56:1.35),.14,.13,'sine',.017);
+      hiss(.008,air*.62,air*1.02,.155,.14,soft?.8:1.7,soft?'lowpass':'bandpass');
+    }
+    if(brittle)hiss(.06,air*1.25,air,.04,.106,2.1);
+    if(rank)tone(.042,body*3.21,body*4.15,.125,.052+rank*.018);
+    return;
+  }
+  if(phase==='release'){
+    if(soft){
+      hiss(.012,air,air*.41,span+.046,.18,.76,'lowpass');
+      tone(.027,body*.62,body*1.01,span*.83,.12,'sine',.031);
+    }else if(rubber){
+      tone(0,body*.72,body*1.94,span,.20,'sine',.012);
+      tone(.059,body*1.34,body*.69,.129,.114,'sine',.016);
+      if(figure.kind==='jelly')tone(.113,body*1.86,body*1.26,.104,.08,'sine',.012);
+      hiss(.016,air*.85,air*1.34,.087,.105,1.44);
+    }else{
+      tone(0,body*.97,body*.54,span,.135,'triangle',.006);
+      hiss(.014,air*.74,air*.63,.049,.106,1.95);
+    }
+    if(rank)tone(.046,body*(3.6+rank*.85),body*(3.95+rank),.158,.052+rank*.017);
+    return;
+  }
+  if(brittle){
+    tone(0,body*1.39,body*.57,span,.21,'triangle',.006);
+    const layers=figure.kind==='wax'?(near?4:2):1;
+    for(let i=0;i<layers;i++)hiss(i*.018,air*(.86+rng()*.36),air*(1.18+i*.08),.043+i*.007,.21/(1+i*.38),2.1);
+  }else if(soft){
+    tone(.01,body*1.7,body*.47,span,.195,'sine',.023);
+    hiss(0,air*1.12,air*.68,span*.9,.245,.71,figure.kind==='foam'?'lowpass':'bandpass');
+    if(figure.kind==='fur')hiss(.043,air*.64,air*.39,.10,.101,.68);
+  }else{
+    tone(0,body*1.68,body*.46,span,.217,'sine',.009);
+    tone(.027,body*1.3,body*.91,.078,.109,'triangle',.012,body*1.55);
+    hiss(.012,air*.79,air*.41,.086,.142,1.45);
+    if(figure.kind==='jelly')tone(.065,body*2.4,body*.85,.11,.083);
+  }
+  if(near)hiss(.062,air*.99,air*1.39,.06,.09,2.0);
+}
+
+export function toyChestSound(audio,event,{rarity='normal',step=0,output}={}){
+  if(!audio||audio.state!=='running'&&typeof audio.startRendering!=='function')return false;
+  const state=audioState(audio),now=audio.currentTime;
+  if(!['key','latch','reveal','finish'].includes(event))return false;
+  if(state.active>=8||now-(state.last[event]??-10)<.07)return false;
+  state.last[event]=now;
+  const rank=rarity==='super'?2:rarity==='rare'?1:0;
+  const {tone,hiss}=synth(audio,state,output??audio.destination,1,82261+((++state.serial)*7177));
+  if(event==='key'){
+    const f=523*[1,1.125,1.25,1.333,1.5,1.667,1.875,2][Math.max(0,Math.min(7,step))];
+    hiss(0,1800,2590,.048,.15,2.2);
+    tone(.012,f*.83,f,.095,.11,'triangle',.008);
+    tone(.039,f*1.5,f*1.5,.099,.078);
+  }else if(event==='latch'){
+    tone(0,274,155,.16,.18,'triangle',.012);
+    hiss(.018,2460,1200,.077,.19,1.36);
+    tone(.055,135,59,.19,.19,'sine',.012);
+    hiss(.09,1150,2500,.14,.104,1.25);
+  }else if(event==='reveal'){
+    const f=[523,659,784,587,698][step%5]??523;
+    tone(0,rank?156:207,rank?66:103,rank?.18:.11,.14+rank*.02,'triangle',.008);
+    hiss(0,rank?2300:1030,rank?5600:1770,.09,.13,1.55);
+    const notes=rank===2?[1,1.25,1.5,2,2.5,3]:rank===1?[1,1.5,2,2.5]:[1,1.5];
+    notes.forEach((m,i)=>tone(.022+i*(rank===2?.05:.038),f*m*.98,f*m,rank?.20:.11,.11-i*.012,'sine',.013));
+    if(rank===2)hiss(.18,2250,4700,.23,.074,1.7);
+  }else{
+    const chord=rank===2?[523,659,784,1047,1319,1568]:rank===1?[392,523,659,784,1047]:[392,523,659,784];
+    chord.forEach((f,i)=>tone(i*.037,f*.99,f,.22+rank*.04,.087-i*.007,'sine',.02));
+    tone(.03,rank?196:131,rank?130:93,.22,.13,'triangle',.024);
+  }
+  return true;
+}
+
 // True means a cue was played or rate-limited. False means keep the legacy sound.
 export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture, serial, output}={}) {
   if(!figure)return false;
   const keepsake=figure.forever===true;
   const phaseKey=phase==='hold'?'pulse':phase;
-  if(keepsake?(!profiles[figure.kind]||!['press','release','swipe','pulse'].includes(phaseKey)):phaseKey!=='break')return false;
+  if(keepsake?(!profiles[figure.kind]||!['press','release','swipe','pulse'].includes(phaseKey)):(!gachaMaterials[figure.kind]||!['press','release','swipe','break','tension','glitter'].includes(phaseKey)))return false;
   if(!audio||audio.state!=='running'&&typeof audio.startRendering!=='function')return false;
   const direction=classifySquishGesture(gesture);
   if(phaseKey==='swipe'&&direction.kind==='locked')return true;
   const cfg=audioState(audio),now=audio.currentTime;
-  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.44}[phaseKey];
+  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.44,tension:.17,glitter:.22}[phaseKey];
   if(cfg.active>=7 || now-(cfg.last[phaseKey]??-10)<interval)return true;
   cfg.last[phaseKey]=now;
   const strength=clamp(Number(power)||.55,.24,1);
@@ -204,6 +311,7 @@ export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture
   const seed=14121+(figure.id??0)*311+count*1619;
   const s=synth(audio,cfg,output??audio.destination,strength,seed);
   if(phaseKey==='break')breakSound(s,figure,wear);
-  else rewardSound(s,figure.kind,phaseKey,direction);
+  else if(keepsake)rewardSound(s,figure.kind,phaseKey,direction);
+  else gachaTouch(s,figure,phaseKey,direction,wear);
   return true;
 }

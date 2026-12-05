@@ -1,8 +1,8 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=21';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=22';
 
-import { stagePlan, patternFor } from './waves.js?v=21';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=21';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=21';
+import { stagePlan, patternFor } from './waves.js?v=22';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=22';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=22';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;

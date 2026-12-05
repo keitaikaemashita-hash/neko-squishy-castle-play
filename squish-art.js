@@ -1,5 +1,5 @@
-import { materials, USES } from './treasure.js?v=21';
-import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=21';
+import { materials, USES } from './treasure.js?v=22';
+import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=22';
 
 const tau = 2*Math.PI;
 const cached=new Map();
@@ -478,21 +478,21 @@ function noiseFor(audio) {
   }
   return noiseCache.get(audio);
 }
-export function tactileSound(audio,figure,phase='press',wear=0,amount=1) {
+export function tactileSound(audio,figure,phase='press',wear=0,amount=1,output=audio?.destination) {
   if(!audio || (audio.state!=='running' && typeof audio.startRendering!=='function'))return;
   const now=audio.currentTime,kind=figure.kind;
   function hiss(delay,type,freq,duration,volume,q=.6) {
     const src=audio.createBufferSource(),filter=audio.createBiquadFilter(),gain=audio.createGain(),start=now+delay;
     src.buffer=noiseFor(audio);filter.type=type;filter.frequency.value=freq;filter.Q.value=q;
     gain.gain.setValueAtTime(.0001,start);gain.gain.exponentialRampToValueAtTime(volume,start+.009);
-    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);src.connect(filter).connect(gain).connect(audio.destination);
+    gain.gain.exponentialRampToValueAtTime(.0001,start+duration);src.connect(filter).connect(gain).connect(output);
     src.start(start,delay*.11);src.stop(start+duration+.005);
   }
   function thump(start,from,to,time,volume) {
     const at=now+start,osc=audio.createOscillator(),gain=audio.createGain();
     osc.type='sine';osc.frequency.setValueAtTime(from,at);osc.frequency.exponentialRampToValueAtTime(to,at+time);
     gain.gain.setValueAtTime(.0001,at);gain.gain.exponentialRampToValueAtTime(volume,at+.008);
-    gain.gain.exponentialRampToValueAtTime(.0001,at+time);osc.connect(gain).connect(audio.destination);
+    gain.gain.exponentialRampToValueAtTime(.0001,at+time);osc.connect(gain).connect(output);
     osc.start(at);osc.stop(at+time+.004);
   }
   if(phase==='break') {

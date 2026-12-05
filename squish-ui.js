@@ -1,8 +1,8 @@
-import { extraSquishSound } from './squish-sound-extra.js?v=21';
-import { glitterBurst } from './glitter-burst.js?v=21';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=21';
-import { inCastle } from './engine.js?v=21';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=21';
+import { extraSquishSound } from './squish-sound-extra.js?v=22';
+import { glitterBurst } from './glitter-burst.js?v=22';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=22';
+import { inCastle } from './engine.js?v=22';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=22';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop}) {
   const el=id=>document.getElementById(id);
@@ -255,6 +255,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         el('glitter-label').textContent=glitterLabel(accumulated);
         const card=el('family-glitter');
         card.dataset.tier=next?.tier??'super';card.classList.add('glitter-earned');
+        play('glitter',wear,.79);
       }
       if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<2200 && ((premium&&now-releaseAt<1060) || Math.abs(nowDepth)>.0006 || Math.abs(reach)+Math.abs(rise)+Math.abs(rotation)>.006))) raf=requestAnimationFrame(animate);
       else {
@@ -270,8 +271,8 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       const params={power,wear:used,gesture:style,serial:++soundSerial};
       const synth=()=>{
         if(!pad.isConnected||!profile.settings.sound||document.hidden)return;
-        if(premium||phase==='break')extraSquishSound(audio,figure,phase,{...params,output:soundOutput?.()});
-        else tactileSound(audio,figure,phase,used,power);
+        const output=soundOutput?.();
+        if(!extraSquishSound(audio,figure,phase,{...params,output})&&['press','release','swipe','break'].includes(phase))tactileSound(audio,figure,phase,used,power,output);
       };
       if(audio?.state==='running')synth();
       else if(audio?.state==='suspended') void audio.resume().then(synth).catch(()=>{});
@@ -293,7 +294,10 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       if(swiped){
         amount*=premium?.83:.27;
         if(commit && premium){word.textContent=gesture==='twist'?'くるりん！':'ぽよん！';play('release',0,amount);}
-        if(commit && !premium)el('toy-status').textContent=gesture==='locked'?'よこに スワイプ してみよう。':'スワイプは なんどでも！';
+        if(commit && !premium){
+          if(gesture!=='locked')play('release',wear,.56);
+          el('toy-status').textContent=gesture==='locked'?'よこに スワイプ してみよう。':'スワイプは なんどでも！';
+        }
       } else if(commit && premium){
         if(premHold)word.textContent='ゆっくり もどる…';
         play('release',0,amount);
@@ -306,6 +310,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         if(outcome.cracked){
           breakAt=releaseAt;pad.disabled=true;pad.classList.add('tactile-prebreak');
           word.textContent='ぎゅっ…';
+          play('tension',uses,.82);
           accumulated=outcome.glitter;
           const newTier=outcome.unlocked[0];
           const glint=tier==='super'?'にじいろ ラメ':'キラキラ ラメ';
