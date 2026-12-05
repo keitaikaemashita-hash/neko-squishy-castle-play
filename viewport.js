@@ -1,4 +1,4 @@
-import { FIELD, VIEW } from './worlds.js?v=19';
+import { FIELD, VIEW } from './worlds.js?v=21';
 
 // Expand rather than stretch the camera. Use the same logical viewport for
 // drawing, hit-testing and the minimap. Legacy desktop/phone layout can keep VIEW.

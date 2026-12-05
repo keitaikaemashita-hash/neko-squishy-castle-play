@@ -1,7 +1,8 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=19';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=21';
 
-import { stagePlan, patternFor } from './waves.js?v=19';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=19';
+import { stagePlan, patternFor } from './waves.js?v=21';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=21';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=21';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -11,11 +12,11 @@ export const DELIVERY_HINT=16;
 export const FORGE_HOLD=.92;
 export const FORGE_ORDER=['power','friend','castle'];
 const rankFromLevel = run => Math.max(0,(run.level ?? 1) - 1);
-export const heroMaxHp = run => 54 + rankFromLevel(run) * 3;
-export const heroAttack = run => 8 + rankFromLevel(run) * .45;
+export const heroMaxHp = run => 54 + rankFromLevel(run) * 3 + (run.shopKit?.heart ?? 0) * SHOP_BOOST_STATS.heart;
+export const heroAttack = run => 8 + rankFromLevel(run) * .45 + (run.shopKit?.power ?? 0) * SHOP_BOOST_STATS.power;
 export const chestSpeedActive = run => (run.chestSpeedUntil ?? 0) > run.elapsed;
 export const chestXpActive = run => (run.chestXpUntil ?? 0) > run.elapsed;
-export const playerSpeed = run => ((run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2) * (chestSpeedActive(run) ? 1.25 : 1);
+export const playerSpeed = run => ((run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2) * (1 + (run.shopKit?.speed ?? 0) * SHOP_BOOST_STATS.speed) * (chestSpeedActive(run) ? 1.25 : 1);
 
 export const FORT_THRESHOLDS = [20, 110, 315];
 export const inCastle = point => Math.hypot(point.x - gate.x, point.y - gate.y) <= HOME_RADIUS;
@@ -29,6 +30,16 @@ export const BOSS_ALERT_DURATION = 1.65;
 export const bossAlertActive = run => (run.bossAlertUntil ?? 0) > run.elapsed;
 const MAX_BEADS = 168;
 const MAX_COINS = 390;
+export const MAX_GEM_DROPS = 32;
+export const GEM_LIFETIME = 75;
+export const gemDropChance = enemy => enemy.type === 'mini' ? 0 : enemy.type === 'boss' ? .28 : enemy.elite ? .06 : .01;
+export function dropsGem(seed, enemy) {
+  // Dedicated, reload-stable roll that does not advance combat RNG.
+  let n = (seed ^ Math.imul(enemy.id, 0x9e3779b1)) >>> 0;
+  n = Math.imul(n ^ (n >>> 16), 0x85ebca6b);
+  n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296 < gemDropChance(enemy);
+}
 const TYPES = {
   jelly: { speed: 69, hp: 10, damage: 3, radius: 21, coins: 2 },
   dash: { speed: 104, hp: 8, damage: 3, radius: 16, coins: 2 },
@@ -58,10 +69,11 @@ export function newRun(area, trial = null, seed = Date.now()) {
   const maxHp = rule === 'fragile' ? 71 : 104;
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
-    heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
+    shopKit:defaultShopKit(), heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
     arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, patrolReady:false, rallyUntil:0, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, bossAlertUntil:0,
+    gemSeed:seed>>>0, gemDrops:[], gemPickups:0,
     magCalls:0, magArrival:0, magValue:0, magXp:0, beadPickups:0, beads:[], chestSpeedUntil:0, chestXpUntil:0,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
@@ -90,6 +102,7 @@ export function nextWave(run) {
   run.drops = [];
   // This stage keeps its arena between waves; uncollected XP remains on the same ground.
   run.beads ??= [];
+  run.gemDrops ??= [];
   run.player = position();
   run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * .33));
   run.outcome = 'play';
@@ -98,8 +111,8 @@ export const forgeCap = (run,key) => upgrades[key].caps[run.wave];
 export const forgeRank = (run,key) => Math.max(run[key]*upgrades[key].levels,run.forgeRanks?.[key]??0);
 const finePower = run => forgeRank(run,'power') / upgrades.power.levels;
 export const allyCount = run => Math.min(upgrades.friend.max,Math.floor((forgeRank(run,'friend')+2)/4));
-export const escortCount = run => Math.min(4,allyCount(run)+Math.max(0,Math.min(2,run.chestFollowers??0)));
-export const chestGuardCount = run => Math.max(0,Math.min(4,run.chestGuards??0));
+export const escortCount = run => Math.max(shopRoleId(run,'companion')?1:0,Math.min(4,allyCount(run)+Math.max(0,Math.min(2,run.chestFollowers??0))));
+export const chestGuardCount = run => Math.max(shopRoleId(run,'defender')?1:0,Math.min(4,run.chestGuards??0));
 
 // The same positions are used to draw allies and originate their attacks.
 export function escortSpot(run,i) {
@@ -608,11 +621,34 @@ function collectBeads(run,fx,dt) {
   }
   if(xp>0)earnXp(run,fx,xp);
 }
+function collectGems(run,fx,dt) {
+  const gems=run.gemDrops??=[];
+  for(let i=gems.length-1;i>=0;i--){
+    const gem=gems[i];
+    gem.age+=dt;
+    if(gem.age>=GEM_LIFETIME){gems.splice(i,1);continue;}
+    if(gem.age<.16)continue;
+    const gap=distance(gem,run.player);
+    if(gap>86)continue;
+    if(gap>=37)move(gem,run.player.x,run.player.y,590,dt);
+    if(distance(gem,run.player)>=37)continue;
+    run.gemPickups=(run.gemPickups??0)+1;
+    gems.splice(i,1);
+    coinFlight(fx,gem,run.player,'gem');
+    fx.rings.push({x:gem.x,y:gem.y,radius:59,life:.52,color:'#efadff'});
+    fx.labels.push({x:gem.x,y:gem.y-28,text:'ジェム ＋1',life:1.18});
+  }
+}
 function defeat(run, fx, enemy, color, charge = true) {
   run.enemies.splice(run.enemies.indexOf(enemy), 1);
   run.kills++;
   const jumbo = enemy.type === 'boss';
   dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
+  if(dropsGem(run.gemSeed??run.rng,enemy)){
+    const gems=run.gemDrops??=[];
+    if(gems.length>=MAX_GEM_DROPS)gems.shift();
+    gems.push({x:clamp(enemy.x,24,width-24),y:clamp(enemy.y,36,height-36),age:0});
+  }
   if (enemy.type !== 'mini') run.study = Math.min(STUDY_CHARGE, run.study + (enemy.elite ? 3 : 1));
   if (charge) run.charge = Math.min(BURST_CHARGE, run.charge + (jumbo ? 4 : 1));
   run.chain = run.elapsed < run.chainUntil ? run.chain + 1 : 1;
@@ -679,13 +715,25 @@ export function tick(run, fx, dt) {
   if (run.attack <= 0) {
     const teamTrial = run.trial === 1;
     const roaming = !inCastle(run.player);
+    const weapon=Object.hasOwn(SHOP_WEAPONS,run.shopKit?.weapon)?SHOP_WEAPONS[run.shopKit.weapon]:SHOP_WEAPONS.claw;
     const damage = heroAttack(run) + (roaming ? 2.6 : 0) + finePower(run) * 2.05 + (run.blessing > 0 ? 4 : 0);
     const count = (roaming || run.blessing > 0 ? 3 : 2) + Math.floor(run.power / 2) + Math.floor(run.level / 6);
-    shoot(run, fx, run.player, (teamTrial ? 96 : 112) + finePower(run) * 7 + (run.blessing > 0 ? 39 : 0), damage, '#fff0a3', count, 'scratch');
+    shoot(run, fx, run.player, (teamTrial ? 96 : 112) + finePower(run) * 7 + (run.blessing > 0 ? 39 : 0) + weapon.range, damage * weapon.damage, '#fff0a3', count + weapon.count, 'scratch');
     if(run.waveTime >= (run.allyAt??0)){
-    for (let i=0;i<escortCount(run);i++) shoot(run,fx,escortSpot(run,i),teamTrial?218:183,
-      (teamTrial?5:4)+forgeRank(run,'friend')*.24+Math.floor(run.power/2)+Math.floor(run.level/4),'#b3fff1',2,'leaf');
-    for (let i=0;i<chestGuardCount(run);i++) shoot(run,fx,lootGuardSpot(i),173,3.5+run.wave+Math.floor(run.level/5),'#fbc57f',1,'ward');
+    const companion=SHOP_SOLDIERS[shopRoleId(run,'companion')];
+    const defender=SHOP_SOLDIERS[shopRoleId(run,'defender')];
+    const allyScaling=forgeRank(run,'friend')*.24+Math.floor(run.power/2)+Math.floor(run.level/4);
+    const defenderScaling=run.wave+Math.floor(run.level/5);
+    for (let i=0;i<escortCount(run);i++){
+      const hired=i===0?companion:null;
+      shoot(run,fx,escortSpot(run,i),hired?.range??(teamTrial?218:183),
+        (hired?.damage??(teamTrial?5:4))+allyScaling,hired?.color??'#b3fff1',hired?.targets??2,'leaf');
+    }
+    for (let i=0;i<chestGuardCount(run);i++){
+      const hired=i===0?defender:null;
+      shoot(run,fx,lootGuardSpot(i),hired?.range??173,(hired?.damage??3.5)+defenderScaling,
+        hired?.color??'#fbc57f',hired?.targets??1,'ward');
+    }
     for (let i = 0; i < fortRank(run.deposited); i++) shoot(run, fx, friendSpot(i, true), 170,
       3 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');
     if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
@@ -743,6 +791,7 @@ export function tick(run, fx, dt) {
     }
   }
   collectBeads(run,fx,dt);
+  collectGems(run,fx,dt);
   depositCoins(run, fx);
   fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
   fx.taps = fx.taps.filter(effect => (effect.life -= dt) > 0);
@@ -753,8 +802,10 @@ export function tick(run, fx, dt) {
   fx.labels = fx.labels.filter(effect => (effect.life -= dt) > 0);
   fx.impact = Math.max(0, fx.impact - dt);
   fx.heroHit = Math.max(0, fx.heroHit - dt);
-  // Intermediate waves keep in-flight beads. Finish waits only for the active sweep, not ordinary beads.
-  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet) && (run.wave!==2 || !run.beads.some(b=>b.magnet))) {
+  // A nearby fresh gem can land before the clear screen takes over.
+  const nearbyGem=run.gemDrops.some(gem=>gem.age<.6&&distance(gem,run.player)<=86);
+  // Intermediate waves keep gems and beads. Do not hold the clear screen for loot far away.
+  if (!nearbyGem && run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet) && (run.wave!==2 || !run.beads.some(b=>b.magnet))) {
     run.drops = [];
     run.coins += 5;
     run.outcome = run.wave === 2 ? 'finish' : 'wave';

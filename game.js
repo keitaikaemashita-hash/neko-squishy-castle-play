@@ -1,21 +1,23 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=19';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=21';
 import {
   BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, bossAlertActive, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
-  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=19';
-import { renderer } from './art.js?v=19';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=19';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=19';
-import { drawSpecimen } from './squish-art.js?v=19';
-import { toyRoom } from './squish-ui.js?v=19';
-import { stagePlan } from './waves.js?v=19';
-import { worldPoint } from './viewport.js?v=19';
-import { audioMixer } from './audio.js?v=19';
-import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=19';
-import { fieldQuestion } from './field-quiz.js?v=19';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=19';
-import { kanjiPicture } from './kanji-picture.js?v=19';
+  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, chestGuardCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
+} from './engine.js?v=21';
+import { renderer,paintShopPreview } from './art.js?v=21';
+import { shopRoom } from './shop-ui.js?v=21';
+import { applyShopKit } from './shop.js?v=21';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=21';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=21';
+import { drawSpecimen } from './squish-art.js?v=21';
+import { toyRoom } from './squish-ui.js?v=21';
+import { stagePlan } from './waves.js?v=21';
+import { worldPoint } from './viewport.js?v=21';
+import { audioMixer } from './audio.js?v=21';
+import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=21';
+import { fieldQuestion } from './field-quiz.js?v=21';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=21';
+import { kanjiPicture } from './kanji-picture.js?v=21';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -71,6 +73,7 @@ let forgePress=null, forgeProgress=0;
 function save() {
   profile.run = run;
   saveAvailable = persist(storage, profile);
+  return saveAvailable;
 }
 function halfMotion() {
   return profile.settings.motion === 'soft' || mediaMotion.matches;
@@ -130,7 +133,7 @@ function readout() {
   setText($('field-chest-count'),'🔑 にわ '+count.total+' ・あけた '+count.opened);
   setText($('tech-list'),['✧ ひっかき',...Object.entries(ATTACKS).filter(([key])=>run.techs?.[key]).map(([key,a])=>a.icon+' '+a.name+(run.techs[key]===2?' Ⅱ':''))].join('　'));
   $('battle').classList.toggle('hero-low',hero.value<=hero.max*.3);
-  setText($('crew-summary'),'🛡 おしろ '+((run.chestGuards??0)+fortRank(run.deposited))+'　🐾 おとも '+escortCount(run));
+  setText($('crew-summary'),'🛡 おしろ '+(chestGuardCount(run)+fortRank(run.deposited))+'　🐾 おとも '+escortCount(run));
   setText($('hp-label'), Math.ceil(run.hp));
   setText($('coins'), run.coins);
   setText($('cargo'), run.cargo);
@@ -298,6 +301,7 @@ function startRun(area, trial = null) {
   skippedChest=null;
   audioReady();
   run = newRun(area, trial);
+  applyShopKit(profile,run);
   fx = emptyEffects();
   lastSave = 0;
   toast('');
@@ -376,12 +380,13 @@ function settings(before) {
 }
 function confirmNewStory(before) {
   openPanel('new-story', heading('はじめから あそぶ？',
-    'いまの たたかいと、ひらいた ステージは リセットされます。ずかん・スクイーズ・たからコイン・せっていは のこります。') +
+    'いまの たたかいと、ひらいた ステージは リセットされます。ずかん・スクイーズ・おみせの もちもの・コイン・ジェム・せっていは のこります。') +
     '<div class="row-actions settings-actions">' + button('new-story-back','やめる',true) +
     button('new-story-confirm','はじめから あそぶ') + '</div><p id="reset-feedback" class="feedback" role="status"></p>');
   on('new-story-back',()=>settings(before));
   on('new-story-confirm',()=>{
-    const first=newRun(0), next=storyFromBeginning(profile,first);
+    const first=newRun(0);applyShopKit(profile,first);
+  const next=storyFromBeginning(profile,first);
     // Store the replacement before switching the live slot.
     if(!persist(storage,next)){
       $('reset-feedback').textContent='セーブできないため、いまの たたかいは そのままです。';
@@ -634,35 +639,43 @@ function answer(choice, text, quiz) {
     toast('おしろ ふっかつ！');
   } else showUpgrade(key, previous, technique);
 }
-function showToyBatch(figures,before) {
-  const soft=halfMotion();
-  const batchLabels={normal:'ノーマル',rare:'レア',super:'スーパーレア'};
+function showToyBatch(figures,before,instant=false) {
+  const soft=halfMotion()||instant;
+  const ranks={normal:0,rare:1,super:2};
+  const best=figures.reduce((prev,f)=>ranks[f.rarity]>ranks[prev.rarity]?f:prev);
   const cards=figures.map((f,i)=>{
     const tier=rarities[f.rarity]??rarities.normal;
-    return '<button type="button" class="batch-card" data-batch-index="'+i+'" data-rarity="'+tier.key+'" disabled>'+
-    '<span class="batch-cover" aria-hidden="true">✦</span><canvas width="148" height="116" aria-hidden="true"></canvas>'+
-    '<span class="rarity-tag" data-rarity="'+tier.key+'">'+tier.label+'</span><strong>'+f.name+'</strong></button>';
+    return '<button type="button" class="batch-card" data-batch-index="'+i+'" data-figure="'+f.id+'" data-rarity="'+tier.key+'" disabled>'+
+    '<span class="batch-cover" aria-hidden="true">✦</span><canvas width="240" height="185" aria-hidden="true"></canvas>'+
+    '<span class="rarity-tag" data-rarity="'+tier.key+'">'+tier.label+'</span><strong>'+f.name+'</strong><small>さわる</small></button>';
   }).join('');
-  openPanel('batch-reveal', heading('10こ みつけた！','さわりたい スクイーズを タップ！') +
-    '<div id="batch-result" class="batch-result'+(soft?' calm':'')+'"><div class="batch-stage" aria-hidden="true">'+
+  openPanel('batch-reveal', heading('10こ みつけた！','えを タップすると さわれるよ。') +
+    '<div id="batch-result" data-rarity="'+best.rarity+'" class="batch-result'+(soft?' calm':'')+'"><div class="batch-stage" aria-hidden="true">'+
       '<div class="batch-rings"></div><div class="chest-case"><b></b><i></i><em>10</em></div></div>'+
-      '<p id="batch-status" class="batch-status" role="status"></p><div class="batch-grid">'+cards+'</div>'+
+      '<p id="batch-status" class="batch-status" role="status">カギが あいたよ！</p><div id="batch-progress" class="batch-progress"><progress max="'+figures.length+'" value="0" aria-label="みつけた かず"></progress><span aria-hidden="true">0 / '+figures.length+'</span></div>'+
+      '<div class="batch-grid">'+cards+'</div>'+
       '<div class="row-actions"><button type="button" class="button quiet" id="batch-skip">ぜんぶ みる</button>'+
       button('batch-done','たからばこに もどる',true)+'</div></div>');
-  const root=$('batch-result');
+  const root=$('batch-result'), progress=$('batch-progress');
   const tokens=[...root.querySelectorAll('[data-batch-index]')];
   let revealed=0,timer=null;
   const report=()=>{
-    if(revealed<figures.length) return;
-    setText($('batch-status'),Object.entries(batchLabels).map(([k,name])=>name+' '+figures.filter(f=>(f.rarity??'normal')===k).length).join('　'));
+    progress.firstElementChild.value=revealed;
+    setText(progress.lastElementChild,revealed+' / '+figures.length);
+    if(revealed<figures.length)return;
+    const labels=Object.values(rarities).map(t=>[t.label,figures.filter(f=>f.rarity===t.key).length]).filter(([,n])=>n);
+    setText($('batch-status'),labels.map(([label,n])=>label+' '+n+'こ').join('　'));
+    root.classList.add('is-complete');
     $('batch-skip').hidden=true;
   };
   const turn=(i,silent=false)=>{
     const token=tokens[i],f=figures[i];
-    if(!token || !root.isConnected || !token.disabled)return;
-    token.disabled=false;
+    if(!token || !root.isConnected || token.classList.contains('shown'))return;
+    const touched=!!profile.treasure.items[f.id]?.stock;
+    token.disabled=!touched;
+    if(!touched)token.querySelector('small').textContent='さわりきったよ';
     token.classList.add('shown');
-    drawSpecimen(token.querySelector('canvas'),f,{tiny:true});
+    drawSpecimen(token.querySelector('canvas'),f,{tiny:true,wear:profile.treasure.items[f.id]?.wear??0});
     revealed++;
     if(!silent) cue('unbox-'+(f.rarity??'normal'),f.rarity==='super'?1.08:.66,.12);
     report();
@@ -670,9 +683,12 @@ function showToyBatch(figures,before) {
   const revealNext=(i)=>{
     if(!root.isConnected)return;
     turn(i);
-    if(i+1<figures.length)timer=setTimeout(()=>revealNext(i+1),i%5===4?285:135);
+    if(i+1<figures.length)timer=setTimeout(()=>revealNext(i+1),figures[i].rarity==='super'?450:i%5===4?285:135);
   };
-  for(const [i,node] of tokens.entries()) node.onclick=()=>{ if(timer)clearTimeout(timer);toyUI.room(figures[i],before,true); };
+  for(const [i,node] of tokens.entries()) node.onclick=()=>{
+    if(timer)clearTimeout(timer);
+    toyUI.room(figures[i],before,true,()=>showToyBatch(figures,before,true));
+  };
   on('batch-skip',()=>{
     clearTimeout(timer);
     if(document.activeElement===$('batch-skip'))$('batch-done').focus({preventScroll:true});
@@ -723,13 +739,13 @@ function showReward(animate = true) {
   openPanel('reward', heading(title, detail) + celebration + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="330" height="258" aria-hidden="true"></canvas>'+button('touch-keepsake','もらった スクイーズを さわる')) +
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
     (stashed?'<p class="reward-stash">たからコイン ＋'+stashed+'</p>':'')+
-    '<div class="row-actions">' + button('reward-book', 'クリアの ごほうび') + button('reward-chest', 'ぷにガチャ') + button('reward-home', 'タイトル') + '</div>');
+    '<div class="row-actions">' + button('reward-book', 'クリアの ごほうび') + button('reward-chest', 'おみせ') + button('reward-home', 'タイトル') + '</div>');
   if ($('reward-art')) {
     drawSpecimen($('reward-art'), keepsake(toys[id]),{tiny:true});
     on('touch-keepsake',()=>toyUI.room(keepsake(toys[id]),'reward'));
   }
   on('reward-book', () => showBook('reward'));
-  on('reward-chest', () => toyUI.chest('reward'));
+  on('reward-chest', () => openShop('reward'));
   on('reward-next', () => {
     if (cleared) {
       const previousArea = run.area, previousTrial = run.trial;
@@ -820,17 +836,36 @@ dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (mode === 'quiz') leaveQuiz();
   else if (mode === 'pause' || mode === 'reveal' || mode === 'field-reward') resume();
-  else panel.querySelector('#toy-back,#gallery-back,#batch-done,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+  else panel.querySelector('#shop-cancel,#shop-back,#toy-back,#gallery-back,#batch-done,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+});
+let shopBack=null;
+function leaveShop(before){
+  const custom=shopBack;shopBack=null;
+  if(custom)custom();
+  else if(before==='play')resume();
+  else if(before==='reward')showReward(false);
+  else home();
+}
+function openShop(before,tab='outfit',back=null){
+  shopBack=back;
+  audioReady();cue('shop-open',.82,.18);
+  shopUI.open(before,tab);
+}
+const shopUI=shopRoom({
+  profile,openPanel,heading,button,on,save:()=>{const ok=save();if(ok)cue('shop-buy');return ok;},goBack:leaveShop,lessMotion:halfMotion,paintPreview:paintShopPreview,
+  onChanged:()=>{applyShopKit(profile,run);needsDraw=true;readout();},
+  openGacha:(before,back)=>toyUI.chest(before,back,'おみせに もどる'),
 });
 const toyUI=toyRoom({
   profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:(before,area,back)=>showBook(before,area,back??(()=>toyUI.gallery(before,area))),askChest,lessMotion:halfMotion,soundOutput:audio.effectsOutput,soundSync:audio.update,
   soundReady:audioReady,
+  openShop:(before,back)=>openShop(before,'outfit',back),
   goBack:before=>{if(before==='play')resume();else if(before==='reward')showReward(false);else home();},
 });
 on('start', () => { audioReady(); run ? returnToRun() : profile.collection.length || profile.unlocked ? map() : startRun(0); });
 on('title-book', () => toyUI.gallery('title'));
-on('title-chest', () => toyUI.chest('title'));
-on('battle-chest', () => toyUI.chest('play'));
+on('title-chest', () => openShop('title'));
+on('battle-chest', () => openShop('play'));
 on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => toyUI.gallery('play'));
@@ -883,7 +918,7 @@ function frame(now) {
     const oldBoxes=fieldChests(run).filter(v=>!v.opened).length;
     const before = { coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
-      pickups: run.pickups, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0, magXp:run.magXp??0, bossAlert:bossAlertActive(run), tickSecond:Math.floor(run.elapsed),
+      pickups: run.pickups, gems:run.gemPickups??0, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0, magXp:run.magXp??0, bossAlert:bossAlertActive(run), tickSecond:Math.floor(run.elapsed),
       bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
       rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
@@ -891,6 +926,12 @@ function frame(now) {
       if (down.size) steer(run, x, y, 1 / 60);
       tick(run, fx, 1 / 60);
       lag -= 1 / 60;
+    }
+    const collectedGems=(run.gemPickups??0)-before.gems;
+    if(collectedGems>0) {
+      // Bank immediately, including on the last tick before the reward screen.
+      profile.shop.gems=Math.min(1000000,profile.shop.gems+collectedGems);
+      save();
     }
     const near=nearbyChest(run), newBoxes=fieldChests(run).filter(v=>!v.opened).length;
     if(skippedChest!==null){
@@ -971,6 +1012,10 @@ function frame(now) {
     else if (before.kills !== run.kills) cue('pop',.78,.11);
     if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
       toast('てきを たおした！ おしろへ もどろう', 5);
+    }
+    if(collectedGems>0){
+      toast('ジェム ＋'+collectedGems+'こ！ おみせで つかえるよ。',4);
+      chirp([659,880,1175,1568],.075);
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
     if (magnetNew||magnetArrival||xpArrival||alert!==before.bossAlert||before.level!==run.level||run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }

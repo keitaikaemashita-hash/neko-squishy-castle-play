@@ -1,5 +1,5 @@
-import { question } from './worlds.js?v=19';
-import { gradeAt, makeKanjiQuestion } from './kanji-quiz.js?v=19';
+import { question } from './worlds.js?v=21';
+import { gradeAt, makeKanjiQuestion } from './kanji-quiz.js?v=21';
 
 export function fieldQuestion(area, wave, chestIndex, settings, rng = Math.random, seen = []) {
   const slot = area + wave + chestIndex;

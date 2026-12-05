@@ -1,4 +1,5 @@
-import { materials, USES } from './treasure.js?v=19';
+import { materials, USES } from './treasure.js?v=21';
+import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=21';
 
 const tau = 2*Math.PI;
 const cached=new Map();
@@ -41,7 +42,9 @@ function sparkle(ctx,x,y,r,color) {
 function makeBody(figure) {
   const canvas=document.createElement('canvas');
   canvas.width=400;canvas.height=328;
-  const ctx=canvas.getContext('2d'),p=outline(figure), m=figure.kind, c=figure.tint;
+  const [shape,motif]=(figure.design??'').split('/');
+  const designed=toyOutline(shape);
+  const ctx=canvas.getContext('2d'),p=designed??outline(figure), m=figure.kind, c=figure.tint;
   const rng=rngFor((((figure.baseId??figure.id)+1)*1631457)>>>0);
   const gem=figure.forever;
   const g=ctx.createRadialGradient(133,103,8,205,170,218);
@@ -145,9 +148,11 @@ function makeBody(figure) {
       dot(ctx,x,y,1+rng()*2,.6+rng(),'#fff9ee83');
     }
   }
-  ctx.restore();ctx.lineWidth=m==='fur'?1.25:2.4;
+  if(designed)decorateToy(ctx,shape,motif);
+  ctx.restore();ctx.lineWidth=m==='fur'?1.9:2.8;
   ctx.strokeStyle=dark(c,.48);ctx.stroke(p);
-  if(m==='fur') for(let i=0;i<216;i++){
+  if(designed)crownToy(ctx,shape,motif);
+  if(m==='fur'&&!designed) for(let i=0;i<216;i++){
     const a=i*tau/216, c1=Math.cos(a),s=Math.sin(a);
     const rad=1+.034*Math.sin(a*3+figure.area*.58)+.032*Math.sin(a*19)+.16*Math.max(0,-s)**4*Math.abs(Math.sin(a*3));
     const x=200+149*c1*rad,y=180+125*s*rad;
@@ -365,7 +370,7 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
   const scale=Math.min(w/470,h/410);
   ctx.clearRect(0,0,w,h);
   ctx.save();
-  ctx.translate(w*.5,h*(tiny?.57:.68));ctx.scale(scale,scale);
+  ctx.translate(w*.5,h*(tiny?.78:.70));ctx.scale(scale,scale);
   const shadow=ctx.createRadialGradient(0,0,6,0,0,159);
   shadow.addColorStop(0,'#2817356f');shadow.addColorStop(.56,'#2e173642');shadow.addColorStop(1,'#2e173600');
   dot(ctx,0,1,156+Math.max(depth,0)*72,30,shadow);
@@ -446,7 +451,18 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
       ctx.restore();
     }
     if(finish) keepsakeFinish(ctx,figure.kind,p,finish,clamp(touchX,-1,1),clamp(touchY,-1,1));
-    face(ctx,figure,depth);
+    const shape=figure.design?.split('/')[0];
+    if(!['rainbow','chest','boot'].includes(shape)){
+      ctx.save();
+      if(shape==='donut')ctx.translate(0,53);
+      if(shape==='moon')ctx.translate(-69,0);
+      if(shape==='twin'){
+        ctx.save();ctx.translate(25,57);ctx.scale(.59,.64);face(ctx,figure,depth);ctx.restore();
+        ctx.translate(139,57);ctx.scale(.59,.64);
+      }
+      face(ctx,figure,depth);
+      ctx.restore();
+    }
     if(wear>=(figure.uses??USES)-2 && (figure.kind==='jelly'||figure.kind==='mochi')) dot(ctx,295,242,7,12,'#fff3e497',-.42);
   }
   ctx.restore();

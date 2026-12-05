@@ -601,3 +601,22 @@ dialog[data-mode="quiz"] .question b{white-space:nowrap;border-bottom:2px solid 
   .boss-warning .boss-sash,#field:is(.boss-kick,.boss-land){animation:none}
   .boss-warning :is(.boss-rays,.boss-rings,.boss-sparks){display:none}
 }
+.chest-shop-crumb{font-size:clamp(11px,2vw,14px);font-weight:900;color:#735474;letter-spacing:.045em}
+
+.chest-cover .chest-orbit{position:absolute;inset:0;pointer-events:none}
+.chest-orbit b{position:absolute;color:#f8b745;text-shadow:0 0 12px #fff3ad;font-size:18px}
+.chest-orbit b:nth-child(1){left:25%;top:40%}.chest-orbit b:nth-child(2){left:35%;top:16%}.chest-orbit b:nth-child(3){left:27%;top:72%}
+.chest-orbit b:nth-child(4){right:22%;top:48%}.chest-orbit b:nth-child(5){right:32%;top:17%}.chest-orbit b:nth-child(6){right:32%;top:79%}
+.chest-cover:not(.calm) .chest-orbit b{animation:toy-orbit 2.5s ease-in-out infinite alternate}
+.chest-orbit b:nth-child(even){animation-delay:-1s}
+@keyframes toy-orbit{from{transform:translateY(2px) scale(.82);opacity:.57}to{transform:translateY(-5px) scale(1.12);opacity:1}}
+.batch-progress{display:flex;align-items:center;justify-content:center;gap:9px;color:#654371;font-weight:850}
+.batch-progress progress{width:min(58%,220px);height:10px;accent-color:#b271ac}
+.batch-card small{font-weight:800;font-size:10px;color:#77486e}
+.batch-card strong{font-size:clamp(11px,2vw,15px)}
+.batch-card canvas{width:min(100%,105px)}
+.batch-card:focus-visible{outline:3px solid #31778b;outline-offset:2px}
+.batch-card.shown[data-rarity=super]:not(:disabled){box-shadow:inset 0 0 12px #f4b4df,0 0 8px #efb257a0}
+.batch-result[data-rarity=super] .batch-rings{filter:hue-rotate(-20deg) saturate(1.3)}
+@media(max-width:560px) and (orientation:portrait){.batch-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.chest-cover .chest-orbit b{animation:none}}

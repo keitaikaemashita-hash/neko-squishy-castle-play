@@ -1,14 +1,15 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=19';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=19';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=21';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=21';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=19';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=19';
+import { cleanTreasure, treasureState } from './treasure.js?v=21';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=21';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=19';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=21';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=21';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
-  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(),
+  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(),
   settings: { math: 'auto', kanji: DEFAULT_KANJI_RATE, kanjiGrade: 'mixed', sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -49,6 +50,11 @@ function upgradeHero(run) {
   return run;
 }
 function upgradeGroundLoot(run) {
+  run.gemSeed=validInt(run.gemSeed,0,4294967295)?run.gemSeed:run.rng;
+  run.gemPickups=validInt(run.gemPickups,0,1000000)?run.gemPickups:0;
+  run.gemDrops=Array.isArray(run.gemDrops)?run.gemDrops.slice(0,MAX_GEM_DROPS)
+    .filter(gem=>validPoint(gem)&&validNumber(gem.age,0,GEM_LIFETIME))
+    .map(({x,y,age})=>({x,y,age})):[];
   for(const key of ['magCalls','magArrival','magValue','magXp','beadPickups'])
     run[key]=validInt(run[key],0,1000000)?run[key]:0;
   for(const key of ['chestSpeedUntil','chestXpUntil'])
@@ -124,9 +130,14 @@ export function readProfile(storage) {
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
+      profile.shop = cleanShop(source.shop);
       if (validInt(source.toyQuestionCount, 0, 1000000)) profile.toyQuestionCount = source.toyQuestionCount;
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
-      if (validRun(source.run)) profile.run = upgradeGroundLoot(upgradeHero(upgradeArena(source.run)));
+      if (validRun(source.run)) {
+        const run=upgradeArena(source.run);
+        applyShopKit(profile,run,false);
+        profile.run=upgradeGroundLoot(upgradeHero(run));
+      }
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 50, 75, 100].includes(cfg?.kanji) || (cfg?.kanji === 25 && 'kanjiGrade' in cfg)) profile.settings.kanji = cfg.kanji;
@@ -155,5 +166,6 @@ export function persist(storage, profile) {
 
 // Replaces the story in the existing slot. Rewards and preferences are retained.
 export function storyFromBeginning(profile, firstRun) {
+  applyShopKit(profile,firstRun);
   return { ...profile, run: firstRun, unlocked: 0, complete: false };
 }

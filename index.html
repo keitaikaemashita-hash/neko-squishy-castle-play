@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="19">
+<meta name="game-revision" content="20">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=19">
+<link rel="stylesheet" href="./style.css?v=21">
+<link rel="stylesheet" href="./shop.css?v=21">
 </head>
 <body>
 <main id="game-shell">
@@ -21,7 +22,7 @@
       <button type="button" class="button primary start-button" id="start" disabled>あそぶ <span aria-hidden="true">›</span></button>
       <div class="landing-toy-menu" aria-label="スクイーズ">
         <button type="button" class="button quiet toy-entry" id="title-book"><span aria-hidden="true">🐾</span><span><strong>ぷにぷにで あそぶ</strong><small>もっている スクイーズ</small></span></button>
-        <button type="button" class="button quiet chest-button toy-entry" id="title-chest"><span aria-hidden="true">🔑</span><span><strong>たからばこを あける</strong><small>あたらしい スクイーズ</small></span></button>
+        <button type="button" class="button quiet chest-button toy-entry" id="title-chest"><span aria-hidden="true">🏪</span><span><strong>おみせ</strong><small>きせかえ・ぶき・たからばこ</small></span></button>
       </div>
       <button type="button" class="button quiet title-setting-link" id="title-settings">せってい</button>
     </div>
@@ -53,7 +54,7 @@
       <div class="game-actions">
         <button type="button" id="pause" class="button quiet">いちじていし</button>
         <button type="button" id="book" class="button quiet" aria-label="ぷにぷにで あそぶ">ぷにぷに</button>
-        <button type="button" id="battle-chest" class="button quiet chest-button" aria-label="スクイーズの たからばこ">ぷにガチャ</button>
+        <button type="button" id="battle-chest" class="button quiet chest-button" aria-label="おみせ">おみせ</button>
       </div>
       <div class="forge-card">
         <div class="forge-ranks" aria-label="いまの つよさ"><span>✦ まほう <strong id="rank-power">0</strong></span><span>♧ なかま <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
@@ -66,6 +67,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=19"></script>
+<script type="module" src="./game.js?v=21"></script>
 </body>
 </html>

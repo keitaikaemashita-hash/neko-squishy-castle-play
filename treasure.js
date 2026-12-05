@@ -1,5 +1,6 @@
-import { inCastle } from './engine.js?v=19';
-import { worlds } from './worlds.js?v=19';
+import { inCastle } from './engine.js?v=21';
+import { worlds } from './worlds.js?v=21';
+import { gachaDesigns, rewardDesign } from './toy-designs.js?v=21';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },
@@ -24,12 +25,12 @@ const labels=[
   ['つきもち','ほしゼリー','ゆきよろい','ゆきワックス','くもモフ','まんげつ パン'],
 ];
 const colors=[
-  ['#ee789d','#f17789','#bc8454','#f2a0a0','#ffc6a0','#eeb166'],
+  ['#ee789d','#f17789','#bc8454','#e86a78','#ffc6a0','#f8c574'],
   ['#f2ae54','#eabd50','#bb815b','#f5bf6b','#efb84a','#e1a76e'],
   ['#7cd8c9','#53c5e5','#8bbfe5','#a3bde7','#a0e6df','#7babda'],
   ['#b69cdb','#a289d8','#9d775f','#c397dd','#deb5ea','#b3ac75'],
-  ['#f09fa8','#f375aa','#b8a2e3','#ed9a9f','#ffbfd7','#f5ae91'],
-  ['#c5aaef','#939ef5','#9fa9d3','#abb7f4','#bec7ef','#a594d5'],
+  ['#f09fa8','#f375aa','#d9d4ee','#ed9a9f','#ffbfd7','#f5ae91'],
+  ['#e8d8a2','#dba85c','#c5dbed','#c4d2ed','#bec7ef','#e3bd78'],
 ];
 const families = ['ぷるぷる','かけっこ','よろい','ふたご','ちび','おおボス'];
 const classes = ['mochi','jelly','hard','wax','fur','foam'];
@@ -46,7 +47,7 @@ const allOdds = [
 ];
 export const specimens = worlds.flatMap((world, area) => classes.map((kind, shape) => ({
   id: area * 6 + shape,baseId:area * 6 + shape,area,shape,kind,family:families[shape],name:labels[area][shape],
-  tint:colors[area][shape],place:world.name,rarity:'normal',uses:rarities.normal.uses,
+  tint:colors[area][shape],design:gachaDesigns[area][shape],place:world.name,rarity:'normal',uses:rarities.normal.uses,
 })));
 // Stable indices preserve old normal collectibles and their wear, stock and history.
 export const variantSpecimens = [
@@ -56,11 +57,12 @@ export const variantSpecimens = [
   }))),
 ];
 const rewardTints=['#ff6f9b','#ffcc77','#54dfe2','#cf9bfa','#ff80b4','#8da1ff'];
+const namedTints={berry:'#ef7196',peach:'#eea18e',violet:'#b38bda',honey:'#f1bc60',wave:'#61cce3',bubble:'#7ed9e9',moon:'#edce82',star:'#f9cf7d',bread:'#dda26b',caramel:'#f2c272'};
 const finishes=['clear','lacquer','glitter','glow','mirror','opal'];
 export function keepsake(toy) {
-  const f=toy.id%6;
+  const f=toy.id%6,design=rewardDesign(toy.id,toy.area);
   return { id:1000+toy.id,sourceId:toy.id, area:toy.area, shape:f, kind:finishes[f],
-    name:toy.name,tint:rewardTints[(f+toy.area)%6], family:'クリアの たからもの', forever:true };
+    name:toy.name,design,tint:namedTints[design.split('/')[1]]??rewardTints[(f+toy.area)%6], family:'クリアの たからもの', forever:true };
 }
 export const TREASURE_COST = 20;
 export const SPARE_CAP = 3;

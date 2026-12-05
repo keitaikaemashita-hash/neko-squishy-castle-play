@@ -1,10 +1,10 @@
-import { extraSquishSound } from './squish-sound-extra.js?v=19';
-import { glitterBurst } from './glitter-burst.js?v=19';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=19';
-import { inCastle } from './engine.js?v=19';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=19';
+import { extraSquishSound } from './squish-sound-extra.js?v=21';
+import { glitterBurst } from './glitter-burst.js?v=21';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=21';
+import { inCastle } from './engine.js?v=21';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=21';
 
-export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync}) {
+export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop}) {
   const el=id=>document.getElementById(id);
   const tag=tier=>'<span class="rarity-tag" data-rarity="'+tier+'">'+rarities[tier].label+'</span>';
   const summary=()=>{
@@ -25,8 +25,8 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
   let chestReturn=null;
   const returnLabel=before=>before==='play'?'たたかいに もどる':before==='reward'?'ごほうびに もどる':'タイトルに もどる';
   const detail=(label,html)=>'<details class="toy-more"><summary>'+label+'</summary>'+html+'</details>';
-  function chest(before,back=null) {
-    chestReturn=back?{before,back}:null;
+  function chest(before,back=null,label='ごほうびに もどる') {
+    chestReturn=back?{before,back,label}:null;
     returnToChest(before,null);
   }
   function chestFromGallery(before,area,tier,exitedFromChest=false,focus=null) {
@@ -49,21 +49,23 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       return '<section class="chest-wallet-block'+(main?' is-main':'')+'"><div class="chest-wallet-head"><span>'+
         name+'</span><strong>'+coins+' <small>まい</small></strong></div>'+
         '<div class="row-actions chest-actions"><button type="button" class="button '+(main&&ready?'primary':'quiet')+'" id="'+id+
-        '-chest"'+(ready?'':' disabled')+'>1こ あける<small>'+howMany(TREASURE_COST,ready)+'</small></button>'+
+        '-chest"'+(ready?'':' disabled')+'>1こ あける<small>'+howMany(TREASURE_COST,ready)+(ready?'・1もん':'')+'</small></button>'+
         (focus?'':'<button type="button" class="button quiet" id="'+id+'-batch"'+(batch?'':' disabled')+'>10こ あける<small>'+
         howMany(TREASURE_COST*10,batch)+(batch?'・8もん':'')+'</small></button>')+'</div></section>';
     };
     const castleHint=inBattle&&run&&!inCastle(run.player)?'おしろで つかえる':'';
     const fieldWallet=inBattle&&run?wallet('battle','おしろの コイン',run.coins,castleAvailable,castleAvailable,castleHint):'';
     const bankWallet=wallet('treasure','たからコイン',profile.treasure.coins,canOpen(profile,run,'treasure',focus),!castleAvailable,'');
-    const tip=full?'いれものが いっぱい。 もっている スクイーズで あそぼう。':'もんだいに こたえると、スクイーズが でてくるよ。';
-    openPanel('chest',heading(focus?'このこを さがす':'たからばこ',tip)+
-      '<div class="chest-hero chest-cover" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div></div>'+
+    const tip=full?'いれものが いっぱい。 もっている スクイーズで あそぼう。':'もんだいに こたえて カギを あけよう。';
+    openPanel('chest','<p class="chest-shop-crumb">おみせ › たからばこ</p>'+heading(focus?'このこを さがす':'たからばこ',tip)+
+      '<div class="chest-hero chest-cover'+(lessMotion()?' calm':'')+'" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div>'+
+      '<div class="chest-orbit"><b>✧</b><b>✦</b><b>✧</b><b>✦</b><b>✧</b><b>✦</b></div></div>'+
       (next?'<p id="chest-guarantee" class="chest-guarantee">つぎは '+next.name+'（'+rarities[next.rarity].label+'）が でるよ。</p>':'')+
       '<div class="chest-wallet-stack">'+fieldWallet+bankWallet+'</div>'+
       '<div class="row-actions toy-back-row">'+(fromGallery?'':button('enemy-from-chest','ぷにぷにで あそぶ',full))+
-      button('chest-back',chestReturn?.before===before?(chestReturn.back?'ごほうびに もどる':'ぷにぷにに もどる'):returnLabel(before))+'</div>'+
-      (focus?button('all-squishies','いつもの たからばこ'):detail('レアど と でる かくりつ',summary())));
+      button('chest-back',chestReturn?.before===before?(chestReturn.back?chestReturn.label:'ぷにぷにに もどる'):returnLabel(before))+'</div>'+
+      (focus?button('all-squishies','いつもの たからばこ'):detail('レアど と でる かくりつ',summary()))+
+      (openShop&&chestReturn?.label!=='おみせに もどる'?button('shop-from-chest','ほかの おかいもの'):'') );
     const returnToParent=(allowCallback=false)=>{
       const previous=chestReturn;
       if(previous?.before===before){
@@ -83,6 +85,10 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     if(!focus)on('open-coin-batch',()=>askChest('treasure',before,10));
     if(focus)on('all-squishies',()=>returnToChest(before,null));
     if(!fromGallery)on('enemy-from-chest',()=>{if(!returnToParent())gallery(before,undefined,undefined,true);});
+    if(el('shop-from-chest'))on('shop-from-chest',()=>{
+      const previous=chestReturn;
+      openShop(before,()=>{chestReturn=previous;returnToChest(before,focus);});
+    });
     on('chest-back',()=>{if(!returnToParent(true))goBack(before);});
   }
   function reveal(figure,before) {
@@ -93,7 +99,8 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       '<canvas id="chest-figure" width="440" height="330"></canvas></div></div>'+
       '<div class="row-actions">'+button('touch-found','さわって みる',true)+button('chest-back','たからばこに もどる')+'</div>');
     drawSpecimen(el('chest-figure'),figure,{tiny:true});
-    on('touch-found',()=>room(figure,before,true));
+    if(!profile.treasure.items[figure.id]?.stock){el('touch-found').disabled=true;el('touch-found').textContent='さわりきったよ';}
+    on('touch-found',()=>room(figure,before,true,()=>reveal(figure,before)));
     on('chest-back',()=>returnToChest(before));
   }
   function gallery(before,area,tier,exitedFromChest=false) {
@@ -158,7 +165,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     const premium=figure.forever===true;
     const item=premium?{stock:1,wear:0}:profile.treasure.items[figure.id];
     if(premium&&!profile.collection.includes(figure.sourceId))return (returnToRewards??(()=>oldBook(before,figure.area)))();
-    if(!item?.stock)return gallery(before,figure.area,figure.rarity??'normal',exitedFromChest);
+    if(!item?.stock)return returnToRewards?returnToRewards():gallery(before,figure.area,figure.rarity??'normal',exitedFromChest);
     const mat=materials[figure.kind], tier=figure.rarity??'normal', uses=figure.uses??USES;
     const verticalOK=premium||tier!=='normal', diagonalOK=premium||tier==='super';
     const chips=['↔ よこに のばす',...(verticalOK?['↕ たてに ひっぱる']:[]),...(diagonalOK?['⤢ ななめに ねじる']:[]),...(premium?['● ながおしで じんわり']:[])].map(t=>'<li>'+t+'</li>').join('');
@@ -174,7 +181,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       '<strong id="toy-uses"></strong></div><p class="toy-status" id="toy-status" aria-live="polite"></p>'+
       (premium?'':glitterCard(glitterProgress(profile,figure.baseId)))+
       '<div class="row-actions"><button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>'+
-      button('toy-back',premium?'ごほうびに もどる':'べつのを さわる')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','このこを さがす'):'')+'</div>');
+      button('toy-back',premium?'ごほうびに もどる':returnToRewards?'けっかに もどる':'べつのを さわる')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','このこを さがす'):'')+'</div>');
     const pad=el('touch-toy'),canvas=el('specimen'),word=el('toy-touch-word');
     let pointer=null,origin=0,originY=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
     let swiped=false, gesture='', side=0, vertical=0, twist=0, reach=0, rise=0, rotation=0, soundAt=0, breakSound=false, accumulated=null, glitterShown=false;
@@ -361,10 +368,10 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);
       if(profile.settings.sound)play('press',wear);
     });
-    on('toy-back',()=>premium?(returnToRewards?returnToRewards():before==='reward'?goBack(before):oldBook(before,figure.area)):gallery(before,figure.area,tier,exitedFromChest));
+    on('toy-back',()=>returnToRewards?returnToRewards():premium?(before==='reward'?goBack(before):oldBook(before,figure.area)):gallery(before,figure.area,tier,exitedFromChest));
     if(!premium){
       on('toy-chest',()=>chestFromGallery(before,figure.area,tier,exitedFromChest,{baseId:figure.baseId,tier}));
-      on('toy-spare',()=>room(figure,before,exitedFromChest));
+      on('toy-spare',()=>room(figure,before,exitedFromChest,returnToRewards));
     }
     drawSpecimen(canvas,figure,{wear});
   }
