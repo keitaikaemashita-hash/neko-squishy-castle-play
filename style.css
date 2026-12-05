@@ -293,3 +293,18 @@ dialog[data-mode="squish-room"] #toy-status{font-size:clamp(11px,2vw,15px)}
   .forge-ranks{justify-content:center;gap:5px}
 }
 @media (max-width:440px){.landing-actions{justify-content:center}.landing-actions .button{padding-inline:10px}}
+
+.music-credit{font-size:13px;color:var(--muted)}
+.music-credit a{color:#7b2853;text-underline-offset:3px}
+.settings-actions>.button{flex:1}
+#settings-new-story,#new-story-confirm{border-color:#b65470;background:#fff0eb;color:#7a2849}
+#reset-feedback:empty{display:none}
+.under-rush .arena{outline:2px solid #c65c80;outline-offset:-2px}
+.low-castle .heart-status{color:#842b51}
+.low-castle .heart{color:#b8325e}
+.clear-stars{height:32px;margin-top:-5px;display:flex;gap:10px;align-items:center;justify-content:center;color:#89542b;font-size:22px;text-shadow:0 2px #fae08f}
+.clear-stars span{display:inline-block;animation:clear-stars .65s cubic-bezier(.1,.68,.26,1.15) both}
+.clear-stars span:nth-child(2){font-size:31px;animation-delay:.055s}
+.clear-stars span:last-child{animation-delay:.13s}
+@keyframes clear-stars{0%{opacity:0;transform:translateY(15px) scale(.3) rotate(-13deg)}65%{opacity:1;transform:translateY(-4px) scale(1.14) rotate(8deg)}100%{opacity:1;transform:none}}
+@media(max-height:500px) and (orientation:landscape){dialog[data-mode="settings"] #panel{gap:6px}.settings{gap:6px}dialog[data-mode="reward"] .clear-stars{height:22px}}

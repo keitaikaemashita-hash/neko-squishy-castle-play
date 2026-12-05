@@ -1,6 +1,6 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=9';
-import { backingFor, fitView, viewFor } from './viewport.js?v=9';
-import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=9';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=10';
+import { backingFor, fitView, viewFor } from './viewport.js?v=10';
+import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=10';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -644,6 +644,16 @@ export function renderer(canvas, invalidate, minimap) {
         ellipse(ctx, gx, gy, HOME_RADIUS, HOME_RADIUS, null, '#de6477');
       }
     } });
+    for(const tap of effects.taps) if(visible(tap.x,tap.y,40)){
+      const t=Math.max(0,1-tap.life/.50), r=soft?17:12+t*30;
+      ctx.save();
+      ctx.globalAlpha=Math.min(1,tap.life*3);
+      ctx.lineWidth=3;
+      ellipse(ctx,tap.x,tap.y,r,r*.61,tap.home?'#ffe69f8f':'#fdf4ff91','#754972');
+      if(!soft) ellipse(ctx,tap.x,tap.y,r*1.2,r*.70,null,'#fff3b3');
+      star(ctx,tap.x,tap.y-9,soft?7:10+t*3,tap.home?'#fff08e':'#fff1fc','#94637d',4);
+      ctx.restore();
+    }
     drawBurst(ctx, effects, soft);
     const pins = run.waveTime>=4&&!rallyActive(run) ? patrolPins(run) : [];
     const isOnscreen = pin => {
@@ -685,6 +695,17 @@ export function renderer(canvas, invalidate, minimap) {
       ellipse(ctx, p.tx, p.ty, 15, 7, '#fff7da72', '#93669b');
     }
     moving ||= traveling;
+    if(moving&&!soft){
+      // A light, deterministic puff, away from the target so it never looks tappable.
+      const theta=Math.atan2(p.ty-p.y,p.tx-p.x);
+      for(let i=0;i<3;i++){
+        const cycle=(run.elapsed*4+i/3)%1, d=20+cycle*36;
+        ctx.save();ctx.globalAlpha=(1-cycle)*.44;
+        ellipse(ctx,p.x-Math.cos(theta)*d,p.y-Math.sin(theta)*d+9,6+cycle*7,4+cycle*4,'#fff4d7');
+        ctx.restore();
+      }
+    }
+
     layers.push({ y: p.y, draw: () => {
       drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
       if (spritesReady) {
@@ -695,6 +716,33 @@ export function renderer(canvas, invalidate, minimap) {
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
     for (const shot of effects.beams) drawShot(ctx, shot, soft);
     for (const part of effects.coins) flight(ctx, part, p, soft);
+    for(const spark of effects.sparks) if(visible(spark.x,spark.y,40)){
+      const t=Math.max(0,1-spark.life/.24);
+      const r=soft?8:8+t*20, x=spark.x,y=spark.y;
+      ctx.save();ctx.globalAlpha=Math.min(.88,spark.life*6);
+      if(!soft){
+        ctx.lineWidth=2;
+        ellipse(ctx,x,y,r*1.10,r*.75,null,spark.shell?'#e7f9ff':spark.color);
+        for(let i=0;i<3;i++){
+          const a=i*TWO_PI/3-.35;
+          star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r,Math.max(2,5*(1-t)),spark.shell?'#aceeff':'#fff8ce','#8c5b83',4);
+        }
+      }
+      star(ctx,x,y,soft?5:11*(1-t)+3,'#fff8da',spark.shell?'#436b91':'#9a637e',4);
+      ctx.restore();
+    }
+    if(effects.impact>0&&visible(gx,gy,180)){
+      const t=Math.max(0,1-effects.impact/.27);
+      ctx.save();ctx.globalAlpha=Math.min(.78,effects.impact*3.5);
+      ctx.lineWidth=soft?3:6;
+      ellipse(ctx,gx,gy,HOME_RADIUS+(soft?0:t*35),HOME_RADIUS+(soft?0:t*35),null,'#d95772');
+      if(!soft)for(let i=0;i<6;i++){
+        const a=i*TWO_PI/6+t*.26,d=125+t*48;
+        star(ctx,gx+Math.cos(a)*d,gy+Math.sin(a)*d,7-t*3,'#ffd5d5','#a5496b',4);
+      }
+      ctx.restore();
+    }
+
     if (!compactPixels || run.elapsed < lastMapAt || run.elapsed - lastMapAt >= 1/15) {
       drawMap(run, cx, cy, view, soft);
       lastMapAt = run.elapsed;

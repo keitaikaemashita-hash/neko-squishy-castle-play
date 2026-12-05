@@ -1,16 +1,17 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=9';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=10';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=9';
-import { renderer } from './art.js?v=9';
-import { persist, readProfile } from './save.js?v=9';
-import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=9';
-import { drawSpecimen } from './squish-art.js?v=9';
-import { toyRoom } from './squish-ui.js?v=9';
-import { stagePlan } from './waves.js?v=9';
-import { worldPoint } from './viewport.js?v=9';
+} from './engine.js?v=10';
+import { renderer } from './art.js?v=10';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=10';
+import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=10';
+import { drawSpecimen } from './squish-art.js?v=10';
+import { toyRoom } from './squish-ui.js?v=10';
+import { stagePlan } from './waves.js?v=10';
+import { worldPoint } from './viewport.js?v=10';
+import { audioMixer } from './audio.js?v=10';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -23,8 +24,9 @@ let fx = emptyEffects();
 let mode = 'title';
 let activeQuiz = null;
 let pendingTap = null;
-let audio = null;
-let audioAt = 0;
+const audio = audioMixer(() => profile.settings);
+const audioReady = audio.unlock;
+const { chirp, cue } = audio;
 let lastFrame = 0;
 let lag = 0;
 let bannerUntil = 0;
@@ -44,28 +46,6 @@ function save() {
   profile.run = run;
   saveAvailable = persist(storage, profile);
 }
-function audioReady() {
-  if (!profile.settings.sound) return;
-  try {
-    audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === 'suspended') void audio.resume().catch(() => {});
-  } catch { /* Audio is optional. */ }
-}
-function chirp(notes, volume = .045) {
-  if (!profile.settings.sound || audio?.state !== 'running') return;
-  for (const [index, note] of notes.entries()) {
-    const osc = audio.createOscillator(), gain = audio.createGain();
-    const at = audio.currentTime + index * .065;
-    osc.type = 'sine';
-    osc.frequency.value = note;
-    gain.gain.setValueAtTime(.0001, at);
-    gain.gain.exponentialRampToValueAtTime(volume, at + .012);
-    gain.gain.exponentialRampToValueAtTime(.0001, at + .13);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(at);
-    osc.stop(at + .15);
-  }
-}
 function halfMotion() {
   return profile.settings.motion === 'soft' || mediaMotion.matches;
 }
@@ -78,6 +58,8 @@ function readout() {
   setText($('world-name'), worlds[run.area].name);
   setText($('wave'), 'なみ ' + (run.wave + 1) + ' / 3');
   $('wave').classList.toggle('wave-rush',isRush(run));
+  $('battle').classList.toggle('under-rush',isRush(run));
+  $('battle').classList.toggle('low-castle',run.hp<=run.maxHp*.28);
   $('wave').setAttribute('aria-label',$('wave').textContent+(isRush(run)?'　てきの ラッシュ！':''));
   $('battle-chest').classList.toggle('available',canOpen(profile,run,'battle'));
   $('hp').max = run.maxHp;
@@ -195,6 +177,7 @@ function closePanel() {
 function openPanel(state, inner) {
   stopInput();
   mode = state;
+  if (state==='lost'||state==='reward'||state==='reveal') audio.play('title');
   dialog.dataset.mode = state;
   panel.innerHTML = inner;
   if (!dialog.open) dialog.showModal();
@@ -213,6 +196,7 @@ function on(id, action) {
 }
 function home() {
   mode = 'title';
+  audio.play('title');
   activeQuiz = null;
   stopInput();
   closePanel();
@@ -223,6 +207,7 @@ function home() {
 function resume() {
   activeQuiz = null;
   mode = 'play';
+  audio.play('battle');
   lag = 0;
   lastFrame = 0;
   setBattle(true);
@@ -243,7 +228,6 @@ function startRun(area, trial = null) {
   run = newRun(area, trial);
   fx = emptyEffects();
   lastSave = 0;
-  audioAt = 0;
   toast('');
   save();
   returnToRun();
@@ -301,15 +285,39 @@ function settings(before) {
   openPanel('settings', heading('せってい') + '<div class="settings">' +
     '<label>さんすう<select id="math">' + options([['auto','ステージに あわせる'],['10','こたえが 10 まで'],['20','こたえが 20 まで']], cfg.math) + '</select></label>' +
     '<label>ラッシュ・たからばこの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'ときどき'],[50,'はんぶん']], cfg.kanji) + '</select></label>' +
-    '<label>おと<select id="sound">' + options([['false','ならさない'],['true','ならす']], cfg.sound) + '</select></label>' +
+    '<label>こうかおん<select id="sound">' + options([['false','ならさない'],['true','ならす']], cfg.sound) + '</select></label>' +
+    '<label>BGM<select id="bgm">' + options([['false','ならさない'],['true','ならす']], cfg.bgm) + '</select></label>' +
     '<label>うごきの えんしゅつ<select id="motion">' + options([['system','iPadの せっていに あわせる'],['soft','ひかえめ']], cfg.motion) + '</select></label>' +
-    '</div>' + button('settings-back', 'もどる', true));
+    '</div><p class="music-credit">音楽：<a href="https://maou.audio/" target="_blank" rel="noopener noreferrer">魔王魂</a>（森田交一）</p>' +
+    '<div class="row-actions settings-actions">' + button('settings-back', 'もどる', true) + button('settings-new-story','はじめから') + '</div>');
   $('math').onchange = event => { cfg.math = event.target.value; save(); };
   $('kanji').onchange = event => { cfg.kanji = Number(event.target.value); save(); };
   $('sound').onchange = event => { cfg.sound = event.target.value === 'true'; audioReady(); save(); };
+  $('bgm').onchange = event => { cfg.bgm = event.target.value === 'true'; audioReady(); save(); };
   $('motion').onchange = event => { cfg.motion = event.target.value; save(); };
+  on('settings-new-story', () => confirmNewStory(before));
   on('settings-back', () => {
     if (before === 'pause') { mode = 'play'; pause(); } else home();
+  });
+}
+function confirmNewStory(before) {
+  openPanel('new-story', heading('はじめから あそぶ？',
+    'いまの たたかいと、ひらいた ステージは リセットされます。ずかん・スクイーズ・たからコイン・せっていは のこります。') +
+    '<div class="row-actions settings-actions">' + button('new-story-back','やめる',true) +
+    button('new-story-confirm','はじめから あそぶ') + '</div><p id="reset-feedback" class="feedback" role="status"></p>');
+  on('new-story-back',()=>settings(before));
+  on('new-story-confirm',()=>{
+    const first=newRun(0), next=storyFromBeginning(profile,first);
+    // Store the replacement before switching the live slot.
+    if(!persist(storage,next)){
+      $('reset-feedback').textContent='セーブできないため、いまの たたかいは そのままです。';
+      return;
+    }
+    Object.assign(profile,next);
+    run=first;fx=emptyEffects();lastSave=0;
+    toast('');
+    returnToRun();
+    cue('clear',.78);
   });
 }
 function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
@@ -339,6 +347,7 @@ function showBook(before, area = Math.min(run?.area ?? 0, worlds.length - 1)) {
   });
 }
 function showLoss() {
+  cue('loss');
   save();
   openPanel('lost', heading('おしろが ピンチ！', 'もちおうと、おしろを げんきに しよう。') +
     button('continue', 'こたえて おしろを ふっかつ', true) + button('retry-area', 'さいしょから やりなおす') + button('loss-title', 'タイトル'));
@@ -393,6 +402,7 @@ function leaveQuiz() {
 function answer(choice, text, quiz) {
   if (mode !== 'quiz' || activeQuiz?.quiz !== quiz) return;
   if (text !== quiz.correct) {
+    cue('wrong');
     choice.disabled = true;
     $('feedback').textContent = 'おしい！ もういちど。';
     panel.querySelector('[data-answer]:not([disabled])')?.focus();
@@ -455,8 +465,10 @@ function showReward(animate = true) {
   const title = ending ? 'おしろに へいわが もどった！' : cleared ? 'おしろを まもった！' : 'なみを クリア！';
   const detail = ending ? 'もちおうと ぷるるんは、なかなおり。あたらしい チャレンジで、スクイーズを さがそう！' :
     id !== null ? toys[id].name + 'を みつけた！' : 'つぎの なみに そなえよう。';
-  if (animate) chirp([523, 659, 784, 1047]);
-  openPanel('reward', heading(title, detail) + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="330" height="258" aria-hidden="true"></canvas>'+button('touch-keepsake','もらった スクイーズを さわる')) +
+  if (animate) cue('clear');
+  const celebration='<div class="clear-stars" aria-hidden="true">' +
+    (halfMotion()?'✦ ★ ✦':'<span>✦</span><span>★</span><span>✦</span>') + '</div>';
+  openPanel('reward', heading(title, detail) + celebration + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="330" height="258" aria-hidden="true"></canvas>'+button('touch-keepsake','もらった スクイーズを さわる')) +
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
     (stashed?'<p class="reward-stash">たからコイン ＋'+stashed+'</p>':'')+
     '<div class="row-actions">' + button('reward-book', 'ずかん') + button('reward-chest', 'たからばこ') + button('reward-home', 'タイトル') + '</div>');
@@ -487,6 +499,12 @@ function showReward(animate = true) {
     home();
   });
 }
+function aimAt(x,y,home=false) {
+  setTarget(run,x,y);
+  fx.taps.push({x,y,life:.50,home});
+  if(fx.taps.length>6)fx.taps.shift();
+  cue(home?'return':'step',.8,.105);
+}
 function fieldPoint(event) {
   const shown = painter.projection();
   return shown && worldPoint(canvas.getBoundingClientRect(), shown.view, shown.camera, event.clientX, event.clientY);
@@ -513,7 +531,7 @@ canvas.addEventListener('pointerup', event => {
   const wasTap = !pendingTap.moved && !pendingTap.forged && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
   const target = wasTap && mode === 'play' && pendingTap.point;
   clearTap();
-  if (target) setTarget(run, target.x, target.y);
+  if (target) aimAt(target.x,target.y);
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(name, event => {
@@ -541,18 +559,19 @@ function suspend() {
   else if (run) save();
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) suspend();
+  if (document.hidden) { audio.stop(); suspend(); }
 });
-window.addEventListener('pagehide', suspend);
+window.addEventListener('pagehide', () => { audio.stop(); suspend(); });
+document.addEventListener('click', () => { audioReady(); }, {capture:true});
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (mode === 'quiz') leaveQuiz();
   else if (mode === 'pause' || mode === 'reveal') resume();
-  else panel.querySelector('#toy-back,#gallery-back,#chest-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+  else panel.querySelector('#toy-back,#gallery-back,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
 });
 const toyUI=toyRoom({
   profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:showBook,askChest,lessMotion:halfMotion,
-  soundReady:()=>{audioReady();return audio;},
+  soundReady:audioReady,
   goBack:before=>{if(before==='play')resume();else if(before==='reward')showReward(false);else home();},
 });
 on('start', () => { audioReady(); run ? returnToRun() : profile.collection.length || profile.unlocked ? map() : startRun(0); });
@@ -573,7 +592,7 @@ on('castle-home', () => {
   clearTap();
   down.clear();
   audioReady();
-  setTarget(run, FIELD.gate.x, FIELD.gate.y + 95);
+  aimAt(FIELD.gate.x, FIELD.gate.y + 95, true);
 });
 forgeButton.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse' && e.button!==0)return;
@@ -608,7 +627,7 @@ function frame(now) {
     let x = 0, y = 0;
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
     const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
-      level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits,
+      level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
       pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
       rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
@@ -623,21 +642,25 @@ function frame(now) {
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
     if (!before.rush && isRush(run)) {
       toast('いまのうちに もどろう！ '+stagePlan(run).warning,5.5);
-      chirp([247,310,247,391],.060);
+      cue('pressure');
     }
     if (before.spawned<stagePlan(run).build && run.spawned===stagePlan(run).build) {
       toast('ひとやすみ。ちずの ふたつの ★ を まわろう！',4.8);
     }
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
-    if (before.bursts !== run.bursts) chirp([165, 247, 392, 659, 988, 1319], .059);
-    if (before.deposits !== run.deposits) {
-      chirp([523, 659, 784, 1047], .040);
-      if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
-    } else if (run.elapsed > audioAt && (before.kills !== run.kills || before.pickups !== run.pickups)) {
-      const pitch = Math.min(8, run.chain);
-      chirp(before.pickups !== run.pickups ? [730 + pitch * 34, 1010 + pitch * 46] : [330 + pitch * 37, 440 + pitch * 39], .028);
-      audioAt = run.elapsed + .11;
+    if (before.bursts !== run.bursts) cue('burst');
+    else if (before.hits !== run.hits) cue('hit',.64,.16);
+    if (run.hp < before.hp) cue('damage',1,.25);
+    if (run.patrolMask !== before.patrol && run.patrolMask) cue('patrol');
+    if (!before.boss && run.bossSpawned) {
+      toast('おおきな ぷるるんが きた！',4);
+      cue('pressure',.92,.6);
     }
+    if (before.deposits !== run.deposits) {
+      cue('bank',1,.22);
+      if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
+    } else if (before.pickups !== run.pickups) cue('coin',Math.min(1.2,.88+run.chain*.036),.11);
+    else if (before.kills !== run.kills) cue('pop',.78,.11);
     if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
       toast('てきを たおした！ おしろへ もどろう', 5);
     }

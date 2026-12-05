@@ -1,12 +1,12 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=9';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=9';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=10';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=10';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=9';
+import { cleanTreasure, treasureState } from './treasure.js?v=10';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
   version: 2, collection: [], unlocked: 0, complete: false, correct: 0, run: null, treasure: treasureState(),
-  settings: { math: 'auto', kanji: 25, sound: false, motion: 'system' },
+  settings: { math: 'auto', kanji: 25, sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const validInt = (value, min, max) => Number.isInteger(value) && validNumber(value, min, max);
@@ -93,6 +93,7 @@ export function readProfile(storage) {
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 25, 50].includes(cfg?.kanji)) profile.settings.kanji = cfg.kanji;
       if (typeof cfg?.sound === 'boolean') profile.settings.sound = cfg.sound;
+      if (typeof cfg?.bgm === 'boolean') profile.settings.bgm = cfg.bgm;
       if (['system', 'soft'].includes(cfg?.motion)) profile.settings.motion = cfg.motion;
     } else {
       const legacy = JSON.parse(storage.getItem('nekoSquishyV1'));
@@ -111,4 +112,9 @@ export function persist(storage, profile) {
   } catch {
     return false;
   }
+}
+
+// Replaces the story in the existing slot. Rewards and preferences are retained.
+export function storyFromBeginning(profile, firstRun) {
+  return { ...profile, run: firstRun, unlocked: 0, complete: false };
 }

@@ -1,6 +1,6 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=9';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=10';
 
-import { stagePlan, patternFor } from './waves.js?v=9';
+import { stagePlan, patternFor } from './waves.js?v=10';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -29,7 +29,7 @@ const TYPES = {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], impact: 0 });
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], impact: 0 });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -322,6 +322,7 @@ function hurt(run, fx, enemy, damage, color, charge = true) {
   const shell=enemy.rush && run.area>=2 && (enemy.elite||enemy.type==='boss') && charge && run.blessing<=0;
   enemy.hp -= shell?Math.max(1,Math.floor(damage*(.67-(run.area-2)*.073))):damage;
   enemy.hit = .19;
+  if(fx.sparks.length<40) fx.sparks.push({x:enemy.x,y:enemy.y-12,life:.24,color,shell});
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
 }
@@ -479,6 +480,8 @@ export function tick(run, fx, dt) {
   }
   depositCoins(run, fx);
   fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
+  fx.taps = fx.taps.filter(effect => (effect.life -= dt) > 0);
+  fx.sparks = fx.sparks.filter(effect => (effect.life -= dt) > 0);
   fx.beams = fx.beams.filter(effect => (effect.life -= dt) > 0);
   fx.motes = fx.motes.filter(effect => (effect.life -= dt) > 0);
   fx.rings = fx.rings.filter(effect => (effect.life -= dt) > 0);
