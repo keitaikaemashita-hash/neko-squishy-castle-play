@@ -1,4 +1,5 @@
 // Game cues are synthesized independently of the unmodified, credited BGM.
+import { emptyCombatBeat, hasCombatBeat, mergeCombatBeat, planCombatAudio } from './combat-mix.js?v=29';
 const TRACKS = { title: './assets/audio/title.m4a', battle: './assets/audio/battle.m4a' };
 const UI_CUES = {
   step: [[510,690,0,.10,.050,'sine']],
@@ -20,6 +21,11 @@ const UI_CUES = {
 // Start of an impact = filtered transient; body and tail communicate the material.
 const BATTLE = {
   hit: [[420,145,0,.10,.083,'triangle'],[190,96,0,.12,.088,'sine']],
+  'cast-fire':[[294,588,0,.105,.08,'triangle'],[393,786,.022,.10,.053,'sine']],
+  'cast-ice':[[523,784,0,.095,.082,'sine'],[1047,1568,.024,.125,.044,'triangle']],
+  'cast-wind':[[330,494,0,.11,.078,'sine'],[659,880,.027,.098,.050,'triangle']],
+  'cast-spark':[[440,880,0,.073,.078,'triangle'],[660,1320,.021,.092,.063,'sine']],
+  'spell-reflect':[[1175,1110,0,.18,.114,'triangle'],[2350,2180,.008,.16,.069,'sine'],[1760,1661,.042,.115,.049,'sine']],
   claw: [[780,270,0,.08,.11,'triangle'],[368,153,.013,.12,.09,'sine'],[170,89,.024,.14,.073,'sine']],
   flame: [[172,89,0,.18,.115,'triangle'],[220,305,.028,.18,.059,'sine'],[628,416,.078,.16,.048,'triangle']],
   shock: [[690,319,0,.062,.087,'sawtooth'],[1174,414,.018,.07,.064,'triangle'],[866,1230,.067,.08,.063,'triangle']],
@@ -30,6 +36,8 @@ const BATTLE = {
   'armor-hit': [[547,539,0,.15,.107,'triangle'],[1207,1150,0,.09,.090,'sine'],[1764,1563,.02,.16,.053,'sine'],[198,111,.01,.09,.074,'sine']],
   pop: [[238,95,0,.15,.112,'sine'],[312,622,.018,.139,.087,'sine'],[700,1190,.061,.14,.049,'triangle'],[667,454,.103,.099,.06,'sine']],
   coin: [[821,1001,0,.106,.098,'triangle'],[1379,1421,.024,.106,.079,'sine'],[2086,2154,.063,.11,.05,'sine']],
+  'star-pick':[[1319,1568,0,.11,.105,'triangle'],[2093,2093,.045,.26,.096,'sine'],[2637,2637,.088,.23,.05,'sine']],
+  'star-bank':[[494,494,0,.22,.085,'triangle'],[659,659,.055,.23,.084,'sine'],[988,988,.119,.36,.080,'sine']],
   'loot-tick': [[960,1130,0,.078,.092,'triangle'],[1670,1740,.031,.109,.062,'sine']],
   'loot-paid': [[293,172,0,.135,.103,'triangle'],[784,784,.03,.18,.09,'triangle'],[1047,1047,.11,.20,.084,'sine'],[1568,1568,.19,.34,.082,'sine'],[2093,2093,.28,.24,.049,'sine']],
   'xp-bead': [[649,942,0,.119,.089,'sine'],[946,1354,.028,.12,.061,'sine'],[559,475,.052,.129,.062,'triangle']],
@@ -55,6 +63,8 @@ const TEXTURES = {
   gust: [[481,1280,0,.145,.147,.58],[1270,336,.089,.099,.084,.66]],
   orbit: [[1180,485,.04,.116,.085,.93]],
   shield: [[1040,470,0,.12,.101,.68]],
+  'cast-fire':[[1030,2850,0,.09,.058,.85]],
+  'spell-reflect':[[3650,2490,0,.068,.087,3.4]],
   'armor-hit': [[3300,1980,0,.081,.155,2.4],[2390,1490,.027,.066,.076,1.8]],
   pop: [[660,405,.008,.113,.104,.68]],
   coin: [[2650,1950,0,.067,.094,2.2]],
@@ -96,8 +106,8 @@ function voice(ac, output, node, path, at, span, power, attack, offset){
   if(offset===undefined)node.start(at);else node.start(at,offset);
   node.stop(at+span+.01);
 }
-function playRows(ac,output,rows,amp=1,spread=1){
-  const now=ac.currentTime;
+function playRows(ac,output,rows,amp=1,spread=1,offset=0){
+  const now=ac.currentTime+offset;
   for(const [from,to,delay,span,level,type] of rows){
     const at=now+delay, osc=ac.createOscillator();
     osc.type=type;
@@ -107,14 +117,14 @@ function playRows(ac,output,rows,amp=1,spread=1){
   }
 }
 // The live mixer and OfflineAudioContext smoke test both render these same cues.
-export function renderEffectCue(ac,output,key,amp=1,pass=0){
+export function renderEffectCue(ac,output,key,amp=1,pass=0,offset=0){
   const rows=BATTLE[key]??UI_CUES[key];
   if(!rows)return false;
   const gain=Math.max(0,Math.min(1.22,Number(amp)||0));
   if(!gain)return false;
   const variant=busy.has(key)?[1,.974,1.029,.988,1.014][pass%5]:1;
-  playRows(ac,output,rows,gain,variant);
-  const now=ac.currentTime;
+  playRows(ac,output,rows,gain,variant,offset);
+  const now=ac.currentTime+offset;
   for(const [from,to,delay,span,level,q] of TEXTURES[key]??[]){
     const src=ac.createBufferSource(),filter=ac.createBiquadFilter(),at=now+delay;
     src.buffer=getNoise(ac);filter.type='bandpass';filter.Q.value=q;
@@ -128,6 +138,18 @@ export function audioMixer(settings) {
   let context, fx, music, track = null, active = null, loading = null, intent = 0;
   const buffers = new Map(), last = new Map(), serial = new Map();
   let foregroundUntil=0, priorityUntil=0, busyAt=-100;
+  let beat=emptyCombatBeat(), since=0, lastBeat=-100, mixSerial=0;
+  function clearCombat(){beat=emptyCombatBeat();since=0;}
+  function combat(events,{blocked=false,flush=false}={}){
+    if(!settings().sound||context?.state!=='running'||document.hidden||blocked){clearCombat();return;}
+    const now=context.currentTime;
+    if(!hasCombatBeat(beat)&&hasCombatBeat(events))since=now;
+    mergeCombatBeat(beat,events);
+    if(!hasCombatBeat(beat)||(!flush&&(now-since<.038||now-lastBeat<.105)))return;
+    if(now-since<.24||flush)for(const row of planCombatAudio(beat,{quiet:now<foregroundUntil}))
+      renderEffectCue(context,fx,row.name,row.gain,mixSerial,row.delay);
+    lastBeat=now;mixSerial++;clearCombat();
+  }
   const musicDip=(now,duck,duration)=>{
     const g=music.gain;
     if(typeof g.cancelAndHoldAtTime==='function')g.cancelAndHoldAtTime(now);
@@ -218,5 +240,5 @@ export function audioMixer(settings) {
     }
   }
   const chirp=(tones,gain=.047)=>notes(tones.map((note,i)=>[note,note,i*.065,.145,gain,'sine']));
-  return { unlock,play,update,chirp,cue,effectsOutput:()=>fx,stop:()=>{ intent++;loading=null;halt(.04); } };
+  return { unlock,play,update,chirp,cue,combat,clearCombat,effectsOutput:()=>fx,stop:()=>{ intent++;loading=null;halt(.04); } };
 }

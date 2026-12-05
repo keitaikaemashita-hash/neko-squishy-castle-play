@@ -1,9 +1,9 @@
-import { toyFeelTier } from './feel-steps.js?v=27';
-import { extraSquishSound } from './squish-sound-extra.js?v=27';
-import { glitterBurst } from './glitter-burst.js?v=27';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=27';
-import { inCastle } from './engine.js?v=27';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=27';
+import { toyFeelTier } from './feel-steps.js?v=29';
+import { extraSquishSound } from './squish-sound-extra.js?v=29';
+import { glitterBurst } from './glitter-burst.js?v=29';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=29';
+import { inCastle } from './engine.js?v=29';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=29';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop,celebrateTouch}) {
   const el=id=>document.getElementById(id);

@@ -1,10 +1,10 @@
-import { FURNITURE } from './furniture.js?v=27';
+import { FURNITURE } from './furniture.js?v=29';
 // This shop uses only the same local treasure wallet as ordinary toy draws.
 export const GEM_EXCHANGE = Object.freeze({coins:30,gems:6});
 export const SHOP_LEVEL_CAP = 3;
 export const SHOP_BOOST_STATS = Object.freeze({heart:5,speed:.03,power:.6});
 const WALLET_CAP=1000000;
-const BOOSTS=['heart','speed','power'];
+const BOOSTS=['heart','speed','power','fuel'];
 const FREE={outfit:'classic',weapon:'claw'};
 const EQUIPPED={...FREE,companion:null,defender:null};
 const outf=(id,name,description,color,icon,currency,price)=>({id,category:'outfit',name,description,color,icon,currency,price});
@@ -57,6 +57,7 @@ const BASE_ITEMS=[
     description:id.startsWith('comp-')?'ねこの うしろを ついていくよ。':'おしろの そばで たたかうよ。',
     detail:'はんい '+range+' / いりょく '+damage+' / '+(targets===1?'1ぴき':'2ひき')+' まで',
   })),
+  {id:'fuel',category:'boost',name:'まほうの すいとう',description:'まほうゲージが ゆっくり へる。',color:'#8bdeff',icon:'💧',currency:'coins',price:24,prices:[24,42,62],detail:'1だんかい：まほうの へりかた −6.5%'},
   {id:'heart',category:'boost',name:'たいりょく',description:'ねこの ハートが ふえる。',color:'#ff8aa0',icon:'♥',currency:'coins',price:26,prices:[26,44,66],detail:'1だんかい：たいりょく ＋5'},
   {id:'speed',category:'boost',name:'すばやさ',description:'いつもより すこし はやく はしれる。',color:'#8eeee5',icon:'⚡',currency:'coins',price:30,prices:[30,49,72],detail:'1だんかい：いどう ＋3%'},
   {id:'power',category:'boost',name:'こうげき',description:'ひっかきが すこし つよくなる。',color:'#ffc46e',icon:'⭐',currency:'gems',price:6,prices:[6,10,14],detail:'1だんかい：こうげき ＋0.6'},
@@ -83,8 +84,8 @@ export const shopRoleId=(run,role)=>{
   const item=byId.get(run?.shopKit?.[role]);
   return item?.category===role?item.id:null;
 };
-export const defaultShopKit=()=>({...EQUIPPED,heart:0,speed:0,power:0});
-export const shopState=()=>({gems:0,owned:Object.values(FREE),equipped:{...EQUIPPED},levels:{heart:0,speed:0,power:0}});
+export const defaultShopKit=()=>({...EQUIPPED,heart:0,speed:0,power:0,fuel:0});
+export const shopState=()=>({gems:0,owned:Object.values(FREE),equipped:{...EQUIPPED},levels:{heart:0,speed:0,power:0,fuel:0}});
 const int=(n,lo,hi)=>Number.isInteger(n)&&n>=lo&&n<=hi;
 const itemFrom=item=>byId.get(typeof item==='string'?item:item?.id);
 export function cleanShop(value){

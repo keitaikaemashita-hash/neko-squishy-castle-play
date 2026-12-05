@@ -1,6 +1,6 @@
-import { furnitureById } from './furniture.js?v=27';
-import { SHOP_ITEMS } from './shop.js?v=27';
-import { giftNormalSpecimen } from './treasure.js?v=27';
+import { furnitureById } from './furniture.js?v=29';
+import { SHOP_ITEMS } from './shop.js?v=29';
+import { giftNormalSpecimen } from './treasure.js?v=29';
 
 export const HOME_GIFT_LIMIT = 1;
 export const HOME_GRID = 18;

@@ -1,28 +1,29 @@
-import { chainFeelTier, chainTones, toyTones } from './feel-steps.js?v=27';
-import { homeRoom } from './home-ui.js?v=27';
-import { homeStageCleared, rememberHomeRecruits } from './home-state.js?v=27';
-import { battleMoment } from './battle-feel.js?v=27';
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=27';
+import { emptyCombatBeat } from './combat-mix.js?v=29';
+import { chainFeelTier, chainTones, toyTones } from './feel-steps.js?v=29';
+import { homeRoom } from './home-ui.js?v=29';
+import { homeStageCleared, rememberHomeRecruits } from './home-state.js?v=29';
+import { battleMoment } from './battle-feel.js?v=29';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=29';
 import {
   BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, bossAlertActive, castleUnderAttack, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
-  FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
+  FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, magicLevel, MAGIC_MAX, OTOMO_CAP, starRushActive, fortGuardCount,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, chestGuardCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=27';
-import { renderer,paintShopPreview } from './art.js?v=27';
-import { shopRoom } from './shop-ui.js?v=27';
-import { applyShopKit } from './shop.js?v=27';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=27';
-import { canOpen, canOpenBatch, keepsake, LOOT_DIVISOR, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=27';
-import { drawSpecimen } from './squish-art.js?v=27';
-import { toyRoom } from './squish-ui.js?v=27';
-import { toyChestSound } from './squish-sound-extra.js?v=27';
-import { stagePlan } from './waves.js?v=27';
-import { worldPoint } from './viewport.js?v=27';
-import { audioMixer } from './audio.js?v=27';
-import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=27';
-import { fieldQuestion } from './field-quiz.js?v=27';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=27';
-import { kanjiPicture } from './kanji-picture.js?v=27';
+} from './engine.js?v=29';
+import { renderer,paintShopPreview } from './art.js?v=29';
+import { shopRoom } from './shop-ui.js?v=29';
+import { applyShopKit } from './shop.js?v=29';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=29';
+import { canOpen, canOpenBatch, keepsake, LOOT_DIVISOR, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=29';
+import { drawSpecimen } from './squish-art.js?v=29';
+import { toyRoom } from './squish-ui.js?v=29';
+import { toyChestSound } from './squish-sound-extra.js?v=29';
+import { stagePlan } from './waves.js?v=29';
+import { worldPoint } from './viewport.js?v=29';
+import { audioMixer } from './audio.js?v=29';
+import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=29';
+import { fieldQuestion } from './field-quiz.js?v=29';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=29';
+import { kanjiPicture } from './kanji-picture.js?v=29';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -137,7 +138,6 @@ function readout() {
   $('battle').classList.toggle('under-rush',isRush(run));
   $('battle').classList.toggle('low-castle',run.hp<=run.maxHp*.28);
   $('wave').setAttribute('aria-label',$('wave').textContent+(isRush(run)?'　てきの ラッシュ！':''));
-  $('battle-chest').classList.toggle('available',canOpen(profile,run,'battle'));
   $('hp').max = run.maxHp;
   $('hp').value = run.hp;
   const hero = $('hero-hp');
@@ -154,7 +154,7 @@ function readout() {
   setText($('field-chest-count'),'🔑 にわ '+count.total+' ・あけた '+count.opened);
   setText($('tech-list'),['✧ ひっかき',...Object.entries(ATTACKS).filter(([key])=>run.techs?.[key]).map(([key,a])=>a.icon+' '+a.name+(run.techs[key]===2?' Ⅱ':''))].join('　'));
   $('battle').classList.toggle('hero-low',hero.value<=hero.max*.3);
-  setText($('crew-summary'),'🛡 おしろ '+(chestGuardCount(run)+fortRank(run.deposited))+'　🐾 おとも '+escortCount(run));
+  setText($('crew-summary'),'🛡 おしろ '+(chestGuardCount(run)+fortGuardCount(run))+'　🐾 おとも '+escortCount(run));
   setText($('hp-label'), Math.ceil(run.hp));
   setText($('coins'), run.coins);
   setText($('cargo'), run.cargo);
@@ -189,9 +189,17 @@ function readout() {
   setText($('chain'),run.chain+' れんさ'+(toward>=25?'　◉ あと '+(MAGNET_MILESTONE-toward):''));
   $('chain').setAttribute('aria-label',run.chain+' れんさ。コインが あつまるまで あと '+(MAGNET_MILESTONE-toward)+' れんさ');
   const cargoHint=$('cargo-warning');
-  const needsReturn=run.patrolMask===3&&!run.patrolReady;
-  cargoHint.hidden=home||mode!=='play'||(run.cargo<DELIVERY_HINT&&!needsReturn);
-  setText(cargoHint,needsReturn?'ほしが そろった！ おしろへ！':'おしろに コインを とどけよう！');
+  const magic=Math.ceil(magicLevel(run)), low=magic<=26;
+  const chargeNode=$('magic-meter');
+  chargeNode.value=magic;
+  chargeNode.setAttribute('aria-valuetext',magic+'%');
+  $('magic-hud').classList.toggle('low',low);
+  setText($('magic-label'),magic===0?'まほう はんぶん':magic+'%');
+  const rush=starRushActive(run);
+  $('otomo-rush').hidden=!rush;
+  if(rush)setText($('otomo-rush'),'★ ぷにラッシュ！ '+Math.ceil(run.starRushUntil-run.elapsed)+'びょう');
+  cargoHint.hidden=home||mode!=='play'||(run.cargo<DELIVERY_HINT&&!low);
+  setText(cargoHint,low?'おしろで まほうを まんたんに！':'おしろに コインを とどけよう！');
   $('battle').classList.toggle('loaded-coin',!cargoHint.hidden);
   for(const key of ['power','friend','castle']){
     const rank=forgeRank(run,key);
@@ -199,15 +207,12 @@ function readout() {
   }
   const next=nextForge(run);
   forgeButton.disabled=mode!=='play'||!home||!next||run.coins<next.cost;
-  const shortName={power:'まほう',friend:'なかま',castle:'おしろ'};
+  const shortName={power:'まもり兵の こうげき',friend:'まもり兵の はんい',castle:'おしろの たいきゅう'};
   $('forge-next').textContent=!next?(run.wave===2?'このステージの さいこうLv':'つぎの なみで Lvが ひらく'):!home?'おしろに もどると つよくできる':
     'つぎ：'+shortName[next.key]+'　◉ '+next.cost+(run.coins<next.cost?'（あと '+(next.cost-run.coins)+'）':'');
-  const call=$('rally'), active=rallyActive(run);
-  call.disabled=mode!=='play'||!canCallRally(run);
-  call.classList.toggle('rally-active',active);
-  $('rally-tip').textContent=active?'てつだい中 '+Math.ceil(run.rallyUntil-run.elapsed)+'びょう':
-    run.patrolReady ? (home?'◉ '+rallyCost(run)+'　18びょう':'おしろで ◉ '+rallyCost(run)) :
-    scoutCount(run)===2?'ほし 2/2　おしろに もどる':'ちずの ★ を まわる '+scoutCount(run)+'/2';
+  const followers=escortCount(run);
+  setText($('otomo-label'),'★ オトモ '+followers+' / '+OTOMO_CAP);
+  setText($('otomo-tip'),followers<OTOMO_CAP?'ほしを とると すぐ ふえる':'つぎの ほしで ぷにラッシュ！');
 }
 function stopForge() {
   const id=forgePress;
@@ -274,6 +279,7 @@ function closePanel() {
 function openPanel(state, inner) {
   stopInput();
   mode = state;
+  audio.clearCombat();
   if (state==='lost'||state==='reward'||state==='reveal') audio.play('title');
   dialog.dataset.mode = state;
   panel.innerHTML = inner;
@@ -790,10 +796,16 @@ const lootCoins = new Intl.NumberFormat('ja-JP');
 function rewardSummary(receipt, playing, cleared) {
   if (!receipt) return '<p class="reward-stash">たからコインは うけとりずみ</p>';
   const {castle,amount}=receipt, balance=profile.treasure.coins;
+  const sweep=run.clearSweep;
+  const gathered=sweep?[
+    sweep.coins?'コイン ＋'+lootCoins.format(sweep.coins):'',
+    sweep.gems?'ジェム ＋'+lootCoins.format(sweep.gems):'',
+    sweep.xp?'けいけんち ＋'+lootCoins.format(sweep.xp):''
+  ].filter(Boolean):[];
   const sparks=playing?'<span class="loot-sparks" aria-hidden="true">'+Array.from({length:7},(_,i)=>
     '<i style="--x:'+(-83+i*27)+'px;--lift:'+(-24-i%3*11)+'px;--wait:'+(i*43)+'ms"></i>').join('')+'</span>':'';
   return '<section class="reward-summary" id="reward-summary" aria-label="クリアの けっか">'+
-    '<h3>クリアの けっか</h3><div class="reward-source"><span>おしろコイン</span><strong>'+lootCoins.format(castle)+' まい</strong></div>'+
+    '<h3>クリアの けっか</h3>'+(gathered.length?'<p id="reward-recovered" class="reward-recovered"><span>にわで かいしゅう</span><strong>'+gathered.join(' ・ ')+'</strong></p>':'')+'<div class="reward-source"><span>おしろコイン</span><strong>'+lootCoins.format(castle)+' まい</strong></div>'+
     '<p class="reward-ratio">'+LOOT_DIVISOR+' まいに つき たからコイン 1 まい</p>'+
     '<div class="reward-payout">'+sparks+'<span>たからコイン ゲット！</span><strong id="loot-amount" aria-hidden="true">＋'+lootCoins.format(playing?0:amount)+'</strong><span class="sr-only">たからコイン '+lootCoins.format(amount)+' まい</span></div>'+
     (!cleared?'<p class="reward-balance">つぎの なみに もっていく<strong>'+lootCoins.format(run.coins)+' まい</strong></p>':'')+
@@ -844,6 +856,9 @@ function showReward(animate = true, playSound = animate) {
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
     '<div class="row-actions">' + button('reward-book', 'クリアの ごほうび') + (cleared?button('reward-visit-home','🏠 おうちへ'):'') + button('reward-chest', 'おみせ') + button('reward-home', 'タイトル') + '</div>');
   animateReward(receipt,countCoins,Boolean(stashed&&animate));
+  if(animate&&run.clearSweep?.gems){
+    const shown=$('reward-summary');setTimeout(()=>{if(shown?.isConnected)cue('gem-get',.78);},260);
+  }
   if ($('reward-art')) {
     drawSpecimen($('reward-art'), keepsake(toys[id]),{tiny:true});
     on('touch-keepsake',()=>toyUI.room(keepsake(toys[id]),'reward'));
@@ -976,23 +991,18 @@ const homeUI=homeRoom({profile,openPanel,heading,button,on,save,preview:paintSho
 on('title-room',()=>homeUI.enter());
 on('title-book', () => toyUI.gallery('title'));
 on('title-chest', () => openShop('title'));
-on('battle-chest', () => openShop('play'));
 on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => toyUI.gallery('play'));
 on('study', () => ask('study'));
-on('rally',()=>{
-  if(mode!=='play' || !callRally(run,fx))return;
-  audioReady();chirp([392,493,587,880],.058);
-  readout();save();
-});
-on('castle-home', () => {
+on('castle-home',goToCastle);
+function goToCastle() {
   if (mode !== 'play') return;
   clearTap();
   down.clear();
   audioReady();
   aimAt(FIELD.gate.x, FIELD.gate.y + 95, true);
-});
+}
 forgeButton.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse' && e.button!==0)return;
   if(startForge(e.pointerId))forgeButton.setPointerCapture(e.pointerId);
@@ -1028,11 +1038,12 @@ function frame(now) {
     const oldNear=nearbyChest(run), oldChestTime=oldNear&&Math.ceil(oldNear.left);
     const oldBoxes=fieldChests(run).filter(v=>!v.opened).length;
     fx.hitSignal=null;
+    fx.soundBeat=emptyCombatBeat();
     const before = { castleHits:fx.castleHitSerial, bossDefeats:fx.bossDefeatSerial??0, coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
       pickups: run.pickups, gems:run.gemPickups??0, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0, magXp:run.magXp??0, bossAlert:bossAlertActive(run), tickSecond:Math.floor(run.elapsed),
       bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
-      rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
+      patrol:run.patrolMask,magic:Math.ceil(magicLevel(run)),starRush:starRushActive(run), rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
       if (down.size) steer(run, x, y, 1 / 60);
@@ -1055,7 +1066,7 @@ function frame(now) {
       needsDraw=true;
     }
     if (before.coins !== run.coins || before.hp !== run.hp || before.hero !== Math.ceil(run.heroHp ?? heroMaxHp(run)) || before.chest!==near?.id || (near?.left<=CHEST_WARNING && oldChestTime!==Math.ceil(near.left)) || oldBoxes!==newBoxes || before.chain !== run.chain || before.charge !== run.charge ||
-        before.rush !== isRush(run) || before.patrol!==run.patrolMask || before.rallyReady!==run.patrolReady || before.rally!==(rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
+        before.rush !== isRush(run) || before.patrol!==run.patrolMask||before.magic!==Math.ceil(magicLevel(run))||before.starRush!==starRushActive(run)||(starRushActive(run)&&before.tickSecond!==Math.floor(run.elapsed)) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
         before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
     if (!before.rush && isRush(run)) {
@@ -1111,10 +1122,10 @@ function frame(now) {
     if(bossDefeated){
       cue('boss-defeat');bossShake(true);toast('おおボスを たおした！',3.25);
     }else if (before.bursts !== run.bursts) cue('burst');
-    else if (before.hits !== run.hits) {
-      const {style,shell,boss}=fx.hitSignal??{style:fx.lastHitStyle};
-      const sounds={scratch:'claw',fire:'flame',ice:'frost',lightning:'shock',wind:'gust',orbit:'orbit',barrier:'shield'};
-      cue(shell?'armor-hit':sounds[style]||'hit',boss?.97:.87,.13);
+    const criticalCast=bossDefeated||alert||before.boss!==run.bossSpawned||fx.castleHitSerial!==before.castleHits;
+    audio.combat(fx.soundBeat,{blocked:criticalCast,flush:run.outcome!=='play'});
+    if(fx.soundBeat.reflect>0&&!criticalCast&&$('banner').textContent===''){
+      toast('まほうを はじく！ ひっかきで たおそう',2.6);
     }
     const feel=chainFeelTier(run.chain);
     if(feel>chainFeelTier(before.chain) && !bossDefeated && !alert && !magnetNew &&
@@ -1127,7 +1138,8 @@ function frame(now) {
     } else if (Math.ceil(run.heroHp) < before.hero) cue('damage',.74,.23);
     if (fx.castleHitSerial !== before.castleHits) cue('damage',1,.25);
     syncCastleWarning();
-    if (run.patrolMask !== before.patrol && run.patrolMask) cue('patrol');
+    if(run.patrolMask!==before.patrol&&run.patrolMask){cue('star-pick',.93,.15);save();}
+    if(before.magic<=26&&magicLevel(run)===MAGIC_MAX&&inCastle(run.player)){chirp([440,659,880],.055);save();}
     if (!bossDefeated && !before.boss && run.bossSpawned) {
       toast('おおきな ぷるるんが きた！',4);
       const boss=run.enemies.find(enemy=>enemy.type==='boss');
@@ -1138,11 +1150,10 @@ function frame(now) {
       cue('bank',1,.22);
       if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
     } else if (before.pickups !== run.pickups && !magnetArrival) cue('coin',Math.min(1.2,.88+run.chain*.036),.11);
-    else if (before.kills !== run.kills && !bossDefeated) cue('pop',.78,.11);
     if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
       toast('てきを たおした！ おしろへ もどろう', 5);
     }
-    if(collectedGems>0&&!bossDefeated&&before.boss===run.bossSpawned){
+    if(collectedGems>0&&run.outcome==='play'&&!bossDefeated&&before.boss===run.bossSpawned){
       toast('ジェム ＋'+collectedGems+'こ！ おみせで つかえるよ。',4);
       cue('gem-get',1,.14);
     }

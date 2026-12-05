@@ -1,4 +1,4 @@
-import { kanjiBank } from './kanji-bank.js?v=27';
+import { kanjiBank } from './kanji-bank.js?v=29';
 
 export const DEFAULT_KANJI_RATE = 75;
 

@@ -1,7 +1,7 @@
-import { furniturePicture } from './furniture.js?v=27';
-import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=27';
-import { specimens,TREASURE_COST } from './treasure.js?v=27';
-import { drawSpecimen } from './squish-art.js?v=27';
+import { furniturePicture } from './furniture.js?v=29';
+import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=29';
+import { specimens,TREASURE_COST } from './treasure.js?v=29';
+import { drawSpecimen } from './squish-art.js?v=29';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},

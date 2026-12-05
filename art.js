@@ -1,18 +1,18 @@
-import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=27';
-import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=27';
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=27';
-import { backingFor, fitView, viewFor } from './viewport.js?v=27';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=27';
+import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=29';
+import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=29';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=29';
+import { backingFor, fitView, viewFor } from './viewport.js?v=29';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins } from './engine.js?v=29';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=27';
-import { SHOP_ITEMS } from './shop.js?v=27';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=29';
+import { SHOP_ITEMS } from './shop.js?v=29';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
 const cream = '#fff1d9';
 const TWO_PI = Math.PI * 2;
 const colors = ['#df658b', '#efa34c', '#74c8c1', '#a786d7', '#f48eab', '#8b9cde'];
-const enemyColors = { jelly: ['#dfbcf4', '#9a6cc8'], dash: ['#f5bbc8', '#d76789'], guard: ['#b6e0d8', '#5b9c96'], twin: ['#ffdb8c', '#d89853'], mini: ['#fbc1d1', '#ce7d9b'], boss: ['#e3bdf0', '#995ab7'] };
+const enemyColors = { jelly: ['#dfbcf4', '#9a6cc8'], dash: ['#f5bbc8', '#d76789'], guard: ['#b6e0d8', '#5b9c96'], twin: ['#ffdb8c', '#d89853'], mini: ['#fbc1d1', '#ce7d9b'], tin:['#d7e6f3','#63748d'], boss: ['#e3bdf0', '#995ab7'] };
 
 function ellipse(ctx, x, y, rx, ry, fill, edge) {
   ctx.beginPath();
@@ -416,9 +416,22 @@ function castle(ctx, area, danger) {
   stroke(ctx,[[300,584],[300,625]],'#a56883',2);
   star(ctx,300,566,10,'#f6c46e','#b17b60',4);
 }
-const spriteTiles = { hero: 0, friend: 1, jelly: 2, dash: 3, guard: 4, boss: 5, twin: 3, mini: 2 };
+const spriteTiles = { hero: 0, friend: 1, jelly: 2, dash: 3, guard: 4, tin:4, boss: 5, twin: 3, mini: 2 };
 const CELL = 192;
-const hurtTiles=new WeakMap();
+const hurtTiles=new WeakMap(), tinTiles=new WeakMap();
+function platedSprite(atlas){
+ if(tinTiles.has(atlas))return tinTiles.get(atlas);
+ const tile=document.createElement('canvas');tile.width=CELL;tile.height=CELL;
+ const t=tile.getContext('2d',{willReadFrequently:true});
+ t.drawImage(atlas,CELL,CELL,CELL,CELL,0,0,CELL,CELL);
+ const im=t.getImageData(0,0,CELL,CELL),d=im.data;
+ for(let i=0;i<d.length;i+=4){
+   if(!d[i+3])continue;
+   const l=d[i]*.28+d[i+1]*.52+d[i+2]*.20;
+   d[i]=l*.88+6;d[i+1]=l*.93+13;d[i+2]=l*.99+27;
+ }
+ t.putImageData(im,0,0);tinTiles.set(atlas,tile);return tile;
+}
 function redSprite(atlas,index){
  let tiles=hurtTiles.get(atlas);
  if(!tiles){tiles=new Map();hurtTiles.set(atlas,tiles);}
@@ -434,7 +447,8 @@ function blit(ctx, atlas, kind, x, y, size, phase = 0, squash = 0, hurt = 0) {
   ellipse(ctx, x, y + size * .15, size * .33, size * .105, '#36283d40');
   const w = size * (1 + squash), h = size / (1 + squash);
   const left=x-w/2, top=y+size*.21-h+phase;
-  ctx.drawImage(atlas,sx,sy,CELL,CELL,left,top,w,h);
+  if(kind==='tin')ctx.drawImage(platedSprite(atlas),left,top,w,h);
+  else ctx.drawImage(atlas,sx,sy,CELL,CELL,left,top,w,h);
   if(hurt>0){ctx.save();ctx.globalAlpha=hurt;ctx.drawImage(redSprite(atlas,index),left,top,w,h);ctx.restore();}
 }
 const outfits={
@@ -706,6 +720,10 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
   const bounce=time*(type==='dash'?12.5:type==='boss'?6.5:9)+enemy.id*.79;
   const squash=soft?0:Math.sin(bounce)*.112+Math.sin(bounce*2)*.023+Math.max(0,enemy.hit)*.92;
   const red=enemy.hit>.127?(soft?.37:.65):!soft&&enemy.hit>.032&&enemy.hit<.082?.33:0;
+  if(type==='tin'&&enemy.wardFlash>0){
+    ctx.save();ctx.lineWidth=4;ctx.globalAlpha=Math.min(.78,enemy.wardFlash*5);
+    ellipse(ctx,x,y-9,size*.54,size*.45,null,'#c6f9ff');ctx.restore();
+  }
   blit(ctx,atlas,type,x,y,size,soft?0:-Math.pow(Math.max(0,Math.cos(bounce)),1.45)*(type==='dash'?8:5.5),squash,red);
   if (enemy.elite) {
     ctx.lineWidth = 3;
@@ -718,6 +736,12 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
     ellipse(ctx,x,y-size*.14,r,r*.54,null,'#ffecad');
     star(ctx,x-r*.8,y+size*.14,7,'#f8d092','#9a486b',4);
     star(ctx,x+r*.8,y+size*.14,7,'#f8d092','#9a486b',4);
+  }
+  if(type==='tin'){
+    // The claw badge communicates the counter with audio off as well.
+    const y0=y-size*.62;
+    box(ctx,x-14,y0-9,28,17,6,'#d4eff6','#385369');
+    for(let i=-1;i<=1;i++)stroke(ctx,[[x+i*5-2,y0+4],[x+i*5+2,y0-5]],'#436079',1.9);
   }
   if (type === 'twin') {
     for (const side of [-1, 1]) ellipse(ctx, x + side * radius * .65, y + 3, 5, 5, '#ffdb95', plum);
@@ -1005,7 +1029,7 @@ function flight(ctx, part, player, soft) {
   ctx.restore();
 }
 
-function patrolGlow(ctx, pin, elapsed, visited, soft) {
+function patrolGlow(ctx, pin, elapsed, visited, soft, atlas) {
   const t = elapsed * 3.6 + pin.bit;
   const bob = soft ? 0 : Math.sin(t) * 7;
   const x = pin.x, y = pin.y - 43 + bob;
@@ -1022,8 +1046,10 @@ function patrolGlow(ctx, pin, elapsed, visited, soft) {
     const pulse = soft ? 1 : 1 + Math.sin(t * 1.35) * .065;
     ellipse(ctx,x,y,48,48,'#ffe18c56');
     ellipse(ctx,x,y,37,37,'#fff8b65f');
-    star(ctx,x,y,33*pulse,'#ffe66b','#673650',5);
-    star(ctx,x-2,y-2,22*pulse,'#fff4ac',null,5);
+    if(!drawMotionTile(ctx,atlas,2,soft?0:Math.floor(elapsed*8+pin.bit)%4,x,y,106*pulse,106*pulse)){
+      star(ctx,x,y,33*pulse,'#ffe66b','#673650',5);
+      star(ctx,x-2,y-2,22*pulse,'#fff4ac',null,5);
+    }
     for (let i=0;i<5;i++) {
       const a = i* TWO_PI/5 + (soft ? -.45 : t*.42);
       const shine = soft ? .85 : .65 + .35*Math.cos(t*2.3+i*2.1);
@@ -1144,7 +1170,7 @@ function mapDrawer(canvas) {
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for(const gem of run.gemDrops??[])fieldGem(ctx,mx(gem.x),my(gem.y),4,0,true);
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
-      enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
+      enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : enemy.type==='tin'?'#c0f4ff':'#f68d7e');
     for(const chest of chests) {
       const x=mx(chest.x),y=my(chest.y);
       const fresh=run.waveTime-chest.start<2;
@@ -1159,7 +1185,7 @@ function mapDrawer(canvas) {
       ellipse(ctx,x,y,17,17,'#9c203b','#ffd68e');
     }
     star(ctx, x, y, 12, castleAlert ? '#fff2ce' : '#ffdaa1', '#433248', 4);
-    if (run.waveTime >= 4 && !rallyActive(run)) for (const pin of patrolPins(run)) {
+    if (run.waveTime >= 4) for (const pin of patrolPins(run).filter(v=>run.waveTime>=v.availableAt)) {
       const x = mx(pin.x), y = my(pin.y), visited = run.patrolMask & pin.bit;
       ctx.lineWidth = 2;
       if (!visited) ellipse(ctx,x,y,15,15,'#805555','#ffe687');
@@ -1192,10 +1218,6 @@ function castleDetails(ctx,run,soft){
     ellipse(ctx,x,y,HOME_RADIUS-2,HOME_RADIUS-2,'#c8a7f53a','#b8a7fdb0');
   }
   if(rank>=13) star(ctx,x,y-134+pulse,22,'#fff19a','#9e6587',5);
-  if(rallyActive(run)){
-    ctx.lineWidth=5;
-    ellipse(ctx,x,y,HOME_RADIUS+9,HOME_RADIUS+9,null,'#84f2d9');
-  }
 }
 const crewColors = {
   escort: [['#317666','#9ff0c9'],['#4e5896','#bcd4ff'],['#975281','#f9b5d1'],['#8d622e','#ffe59b']],
@@ -1291,6 +1313,7 @@ export function renderer(canvas, invalidate, minimap) {
   const kingMoves=loadSprite('motion/hero.webp');
   const crewMoves=loadSprite('motion/ally.webp');
   const spellMoves=loadSprite('motion/magic.webp');
+  const starMoves=loadSprite('motion/patrol-star.webp');
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return false;
@@ -1364,7 +1387,7 @@ export function renderer(canvas, invalidate, minimap) {
       ctx.restore();
     }
     drawBurst(ctx, effects, soft);
-    const pins = run.waveTime>=4&&!rallyActive(run) ? patrolPins(run) : [];
+    const pins = patrolPins(run).filter(v=>run.waveTime>=v.availableAt);
     const isOnscreen = pin => {
       const x=pin.x-cx, y=pin.y-43-cy;
       if (x<20 || x>view.width-20 || y<20 || y>view.height-20) return false;
@@ -1374,7 +1397,7 @@ export function renderer(canvas, invalidate, minimap) {
       return !compactPixels || !((right<145 && top<125) || (right<180 && bottom<142));
     };
     for(const pin of pins) if(isOnscreen(pin))
-      patrolGlow(ctx,pin,run.elapsed,Boolean(run.patrolMask&pin.bit),soft);
+      patrolGlow(ctx,pin,run.elapsed,Boolean(run.patrolMask&pin.bit),soft,starMoves);
     let offscreenPull=0,styledPull=0;
     for (const drop of run.drops) {
       if (!drop.magnet && drop.age < (drop.landing || 0)) continue;
@@ -1433,8 +1456,7 @@ export function renderer(canvas, invalidate, minimap) {
     };
     addCrew('escort',escortCount(run),i=>escortSpot(run,i));
     addCrew('defender',chestGuardCount(run),lootGuardSpot);
-    addCrew('fort',fortRank(run.deposited),i=>friendSpot(i,true));
-    if(rallyActive(run))addCrew('rally',2,i=>friendSpot(i+3,true));
+    addCrew('fort',fortGuardCount(run),i=>friendSpot(i,true));
     const p = run.player;
     const traveling = Math.hypot(p.tx - p.x, p.ty - p.y) > 3;
     if (traveling && !moving) {

@@ -1,10 +1,11 @@
-import { motionPower, reach, spellRow } from './battle-motion.js?v=27';
-import { battleMoment, strongestHit } from './battle-feel.js?v=27';
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=27';
+import { emptyCombatBeat, recordLaunch } from './combat-mix.js?v=29';
+import { motionPower, reach, spellRow } from './battle-motion.js?v=29';
+import { battleMoment, strongestHit } from './battle-feel.js?v=29';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=29';
 
-import { stagePlan, patternFor } from './waves.js?v=27';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=27';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=27';
+import { stagePlan, patternFor } from './waves.js?v=29';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=29';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=29';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -18,7 +19,15 @@ export const heroMaxHp = run => 54 + rankFromLevel(run) * 3 + (run.shopKit?.hear
 export const heroAttack = run => 8 + rankFromLevel(run) * .45 + (run.shopKit?.power ?? 0) * SHOP_BOOST_STATS.power;
 export const chestSpeedActive = run => (run.chestSpeedUntil ?? 0) > run.elapsed;
 export const chestXpActive = run => (run.chestXpUntil ?? 0) > run.elapsed;
-export const playerSpeed = run => ((run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2) * (1 + (run.shopKit?.speed ?? 0) * SHOP_BOOST_STATS.speed) * (chestSpeedActive(run) ? 1.25 : 1);
+export const MAGIC_MAX=100;
+export const OTOMO_CAP=6;
+export const STAR_RUSH_SECONDS=8;
+export const STAR_BURST_INTERVAL=1.2;
+export const magicLevel = run => run.magic ?? MAGIC_MAX;
+export const magicRate = run => 100/25 * Math.max(.58,1-rankFromLevel(run)*.024-(run.shopKit?.fuel??0)*.065);
+export const magicDry = run => magicLevel(run)<=0;
+export const starRushActive = run => (run.starRushUntil??0)>run.elapsed;
+export const playerSpeed = run => ((run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2) * (1 + (run.shopKit?.speed ?? 0) * SHOP_BOOST_STATS.speed) * (chestSpeedActive(run) ? 1.25 : 1) * (starRushActive(run)?1.22:1);
 
 export const FORT_THRESHOLDS = [20, 110, 315];
 export const inCastle = point => Math.hypot(point.x - gate.x, point.y - gate.y) <= HOME_RADIUS;
@@ -45,6 +54,7 @@ export function dropsGem(seed, enemy) {
 const TYPES = {
   jelly: { speed: 69, hp: 10, damage: 3, radius: 21, coins: 2 },
   dash: { speed: 104, hp: 8, damage: 3, radius: 16, coins: 2 },
+  tin:{speed:69,hp:12,damage:3,radius:24},
   guard: { speed: 58, hp: 25, damage: 6, radius: 26, coins: 3 },
   twin: { speed: 72, hp: 16, damage: 4, radius: 23, coins: 3 },
   mini: { speed: 65, hp: 3, damage: 1, radius: 13, coins: 1 },
@@ -55,7 +65,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
 export const CASTLE_ALERT_SECONDS = 2.4;
 export const castleUnderAttack = (run, fx) => run.elapsed < (fx.castleAlertUntil ?? 0);
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], soundBeat:emptyCombatBeat(), hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -75,7 +85,7 @@ export function newRun(area, trial = null, seed = Date.now()) {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
     shopKit:defaultShopKit(), heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
-    arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, patrolReady:false, rallyUntil:0, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
+    arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, legacyMagicRank:0, starFollowers:0, starRushUntil:0, starBurstAt:0, magic:MAGIC_MAX, clearSweep:null, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, bossAlertUntil:0,
     gemSeed:seed>>>0, gemDrops:[], gemPickups:0,
     magCalls:0, magArrival:0, magValue:0, magXp:0, beadPickups:0, beads:[], chestSpeedUntil:0, chestXpUntil:0,
@@ -96,15 +106,17 @@ export function nextWave(run) {
   run.heroSafe = 0;
   run.heroHp = heroMaxHp(run);
   run.patrolMask=0;
-  run.patrolReady=false;
-  run.rallyUntil=0;
+  run.starRushUntil=0;
+  run.starBurstAt=0;
+  run.magic=MAGIC_MAX;
+  run.clearSweep=null;
   run.spawned = 0;
   run.chain = 0;
   run.chainUntil = 0;
   run.bossSpawned = false;
   run.bossAlertUntil = 0;
   run.drops = [];
-  // This stage keeps its arena between waves; uncollected XP remains on the same ground.
+  // The clear settlement already banked remaining drop items.
   run.beads ??= [];
   run.gemDrops ??= [];
   run.player = position();
@@ -113,15 +125,20 @@ export function nextWave(run) {
 }
 export const forgeCap = (run,key) => upgrades[key].caps[run.wave];
 export const forgeRank = (run,key) => Math.max(run[key]*upgrades[key].levels,run.forgeRanks?.[key]??0);
-const finePower = run => forgeRank(run,'power') / upgrades.power.levels;
+const finePower = run => Math.max((run.legacyMagicRank??0)/upgrades.power.levels,Math.min(4,rankFromLevel(run)*.34));
+const legacyPower = run => Math.floor(finePower(run));
 export const allyCount = run => Math.min(upgrades.friend.max,Math.floor((forgeRank(run,'friend')+2)/4));
-export const escortCount = run => Math.max(shopRoleId(run,'companion')?1:0,Math.min(4,allyCount(run)+Math.max(0,Math.min(2,run.chestFollowers??0))));
+export const escortCount = run => Math.min(OTOMO_CAP, Number(!!shopRoleId(run,'companion'))+(run.trial===1?1:0)+Math.max(0,run.chestFollowers??0)+Math.max(0,run.starFollowers??0));
+export const otomoDamage = (run,base=4) => base + rankFromLevel(run)*.30;
+export const guardDamageBonus = run => forgeRank(run,'power')*.34;
+export const guardRangeBonus = run => forgeRank(run,'friend')*5;
+export const fortGuardCount = run => Math.max(fortRank(run.deposited),Number(forgeRank(run,'power')>0||forgeRank(run,'friend')>0));
 export const chestGuardCount = run => Math.max(shopRoleId(run,'defender')?1:0,Math.min(4,run.chestGuards??0));
 
 // The same positions are used to draw allies and originate their attacks.
 export function escortSpot(run,i) {
   const p=run.player, angle=Number.isFinite(run.escortHeading)?run.escortHeading:-Math.PI/2;
-  const behind=i<2?56:91, side=(i%2?-1:1)*(i<2?40:51);
+  const row=Math.floor(i/2), behind=52+row*36, side=(i%2?-1:1)*(38+row*12);
   return {
     x:clamp(p.x-Math.cos(angle)*behind-Math.sin(angle)*side,26,width-26),
     y:clamp(p.y-Math.sin(angle)*behind+Math.cos(angle)*side,35,height-35),
@@ -169,42 +186,27 @@ export function forgeStep(run,fx) {
   return next.key;
 }
 
-export const rallyActive=run=>run.rallyUntil>run.elapsed;
-export const rallyCost=run=>36+15*run.wave+7*run.area+Math.min(96,run.calls*9);
-export const scoutCount=run=>Number(Boolean(run.patrolMask&1))+Number(Boolean(run.patrolMask&2));
+const starsPerWave=3;
+export const scoutCount=run=>Array.from({length:starsPerWave},(_,i)=>Number(Boolean(run.patrolMask&(1<<i)))).reduce((a,b)=>a+b,0);
 export function patrolPins(run) {
-  const angle=((run.area+run.wave+run.calls)%4)*Math.PI/2 + Math.PI*.06;
-  return [0,1].map(i=>{
-    const a=angle+i*Math.PI*(run.wave===0?.58:.73);
-    return {x:gate.x+Math.sin(a)*431,y:gate.y-Math.cos(a)*435,bit:1<<i};
+  const angle=((run.area+run.wave)%4)*Math.PI/2 + Math.PI*.06;
+  return [0,1,2].map(i=>{
+    const a=angle+i*Math.PI*(run.wave===0?.63:.69);
+    return {x:gate.x+Math.sin(a)*431,y:gate.y-Math.cos(a)*435,bit:1<<i,availableAt:[4,14,25][i]};
   });
 }
-export function canCallRally(run){
-  return run.outcome==='play' && run.patrolReady && !rallyActive(run) && inCastle(run.player) && run.coins>=rallyCost(run);
-}
-export function callRally(run,fx){
-  if(!canCallRally(run))return false;
-  run.coins-=rallyCost(run);run.calls++;run.patrolMask=0;run.patrolReady=false;
-  run.rallyUntil=run.elapsed+18;
-  fx.labels=fx.labels.filter(label=>label.tag!=='patrol-ready');
-  run.hp=Math.min(run.maxHp,run.hp+16);
-  fx.rings.push({x:gate.x,y:gate.y,radius:227,life:.60,color:'#8cf0df'});
-  fx.labels.push({x:gate.x,y:gate.y-95,life:1.5,text:'えんぐん とうちゃく！'});
-  return true;
-}
 function trackPatrol(run,fx){
-  if(rallyActive(run)||run.patrolReady||run.waveTime<4)return;
-  const near=patrolPins(run).find(pin=>!(run.patrolMask&pin.bit)&&distance(run.player,pin)<77);
-  if(near){
-    run.patrolMask|=near.bit;
-    fx.rings.push({x:near.x,y:near.y,radius:93,life:.52,color:'#fff0a5'});
-    fx.labels.push({x:near.x,y:near.y-38,life:1.3,text:'ほしを みつけた！ '+scoutCount(run)+'/2'});
+  const near=patrolPins(run).find(pin=>run.waveTime>=pin.availableAt&&!(run.patrolMask&pin.bit)&&distance(run.player,pin)<77);
+  if(!near)return;
+  run.patrolMask|=near.bit;
+  const room=escortCount(run)<OTOMO_CAP;
+  if(room)run.starFollowers=(run.starFollowers??0)+1;
+  else{
+    if(!starRushActive(run))run.starBurstAt=run.elapsed;
+    run.starRushUntil=run.elapsed+STAR_RUSH_SECONDS;
   }
-  if(run.patrolMask===3 && inCastle(run.player)){
-    run.patrolReady=true;
-    fx.rings.push({x:gate.x,y:gate.y,radius:160,life:.60,color:'#fff2a0'});
-    fx.labels.push({x:gate.x,y:gate.y-75,life:1.4,tag:'patrol-ready',text:'えんぐんを よべるよ！'});
-  }
+  fx.rings.push({x:near.x,y:near.y,radius:93,life:.52,color:'#fff0a5'});
+  fx.labels.push({x:near.x,y:near.y-38,life:1.5,text:room?'オトモが ふえた！':'8びょう ぷにラッシュ！'});
 }
 
 export function revive(run) {
@@ -252,9 +254,9 @@ function spawn(run, type, x, y, elite = false, rush = false) {
   const spec = TYPES[type];
   const boss = type === 'boss';
   if (boss) run.bossSpawned = true;
-  const hp = spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
+  const hp = type==='tin'?spec.hp+run.area:spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
   run.enemies.push({
-    id: ++run.serial, x, y, type, elite, rush, hp, max: hp, radius: spec.radius * (elite ? 1.60 : 1.16),
+    id: ++run.serial, x, y, type, elite, rush, hp, max:hp, radius: spec.radius * (elite ? 1.60 : 1.16),
     speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? 1.10 : 1),
     attackAt: 0, hit: 0, slow: 0, stage: 0, cue: 0,
   });
@@ -288,8 +290,10 @@ function waveSpawns(run) {
   for(let i=0;i<group;i++){
     const side=patternFor(run,plan,index,i);
     const family=chooseType(run,rush);
-    const type=(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
-    const elite=!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
+    // Replace a few regular spawns, not a full front; no early tutorial or boss change.
+    const tin=!first && run.wave===1 && i===1 && index===plan.rush && !run.enemies.some(e=>e.type==='tin');
+    const type=tin?'tin':(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
+    const elite=type!=='tin'&&!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
     const spread=(random(run)-.5)*(first?158:rush?300:312);
     const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135);
     const x=side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread;
@@ -313,13 +317,13 @@ function coinFlight(fx, from, to, style, count = 1) {
 }
 export function depositCoins(run, fx) {
   if (run.outcome !== 'play' || !run.cargo || !inCastle(run.player) || run.elapsed < run.depositAt) return false;
-  const amount = run.cargo, before = fortRank(run.deposited), hpBefore = run.hp;
+  const amount = run.cargo, before = fortGuardCount(run), hpBefore = run.hp;
   run.cargo = 0;
   run.coins += amount;
   run.deposited += amount;
   run.deposits++;
   run.depositAt = run.elapsed + .72;
-  const after = fortRank(run.deposited);
+  const after = fortGuardCount(run);
   run.maxHp += 9 * (after - before);
   run.hp = Math.min(run.maxHp, run.hp + Math.floor(amount * .59) + 9 * (after - before));
   coinFlight(fx, run.player, { x: gate.x, y: gate.y - 30 }, 'bank', Math.min(12, Math.max(4, Math.ceil(amount / 3))));
@@ -347,6 +351,7 @@ export function learnReward(run, fx, rush = false) {
     run.charge = BURST_CHARGE;
   }
   run.blessing = Math.max(run.blessing, rush ? 16 : 8);
+  if(rush)run.magic=Math.max(magicLevel(run),60);
   earnXp(run, fx, rush ? 24 : 15);
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: 150, life: .55, color: '#fff0a8' });
   return true;
@@ -384,10 +389,10 @@ function earnXp(run, fx, amount) {
     fx.rings.push({ x: run.player.x, y: run.player.y, radius: 83, life: .55, color: '#a1ffe1' });
   }
 }
-function nearest(run, origin, range, excluded) {
+function nearest(run, origin, range, excluded, onlyTin=false) {
   let selected = null;
   for (const enemy of run.enemies) {
-    if (excluded.has(enemy.id)) continue;
+    if (excluded.has(enemy.id)||(onlyTin&&enemy.type!=='tin')) continue;
     const gap = distance(origin, enemy);
     if (gap < range + enemy.radius * .55) {
       range = gap - enemy.radius * .55;
@@ -405,26 +410,35 @@ function castPose(run,fx,origin,enemy,actor=null) {
 }
 function strike(run,fx,origin,enemy,damage,color,style,actor=null) {
   castPose(run,fx,origin,enemy,actor);
-  const duration=(beamLife[style]??.20)+.045+motionPower(run.level,forgeRank(run,'power'))*.075;
+  recordLaunch(fx.soundBeat,style);
+  const duration=(beamLife[style]??.20)+.045+motionPower(run.level,finePower(run)*3)*.075;
   fx.beams.push({x:origin.x,y:origin.y-9,tx:enemy.x,ty:enemy.y-4,life:duration,duration,color,style});
   hurt(run,fx,enemy,damage,color,true,style,Math.atan2(enemy.y-origin.y,enemy.x-origin.x));
 }
 function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star', actor=null) {
   const targeted = new Set();
   for (let index = 0; index < count; index++) {
-    const enemy = nearest(run, origin, reach(range), targeted);
+    const enemy = (style==='scratch'&&nearest(run,origin,reach(range)+24,targeted,true)) || nearest(run, origin, reach(range), targeted);
     if (!enemy) return;
     targeted.add(enemy.id);
     strike(run,fx,origin,enemy,damage,color,style,actor);
   }
 }
 function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0) {
+  if(enemy.type==='tin'&&style!=='scratch'){
+    if(!(enemy.wardFlash>.10)){
+      enemy.wardFlash=.18;
+      if(fx.sparks.length<24)fx.sparks.push({x:enemy.x,y:enemy.y-18,life:.27,span:.27,color:'#c6f9ff',shell:true,style:'reflect',angle});
+    }
+    fx.soundBeat.reflect++;
+    return false;
+  }
   // Advanced raid shields resist chip shots, not the auto burst or the quiz spell.
   const shell=enemy.rush && run.area>=2 && (enemy.elite||enemy.type==='boss') && charge && run.blessing<=0;
   enemy.hp -= shell?Math.max(1,Math.floor(damage*(run.trial===null?.84-(run.area-2)*.044:.67-(run.area-2)*.073))):damage;
   enemy.hit = .19;
   const big=enemy.type==='boss'||style==='burst'||style==='lightning';
-  const power=motionPower(run.level,forgeRank(run,'power'),run.techs?.[style]??0,run.blessing>0);
+  const power=motionPower(run.level,finePower(run)*3,run.techs?.[style]??0,run.blessing>0);
   const core=big?.32:.255;
   const span=core+(spellRow(style)!==undefined?.13+power*.18:power*.07);
   const mark={x:enemy.x,y:enemy.y-12,life:span,span,color,shell,style,big,angle,power};
@@ -434,6 +448,7 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
     if(i>=0)fx.sparks.splice(i,1,mark);
   }
   fx.hitSignal=strongestHit(fx.hitSignal,style,shell,enemy.type==='boss',enemy.hp<=0);
+  fx.soundBeat.hit=fx.hitSignal;
   fx.lastHitStyle = style;
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
@@ -441,7 +456,7 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
 // Skills are granted by chests, then trigger automatically on a nearby target.
 const techList=Object.keys(ATTACKS);
 function chestAttacks(run,fx) {
-  if(!run.enemies.length || !run.techs || !techList.some(key=>run.techs[key]>0)) return;
+  if(magicDry(run) || !run.enemies.length || !run.techs || !techList.some(key=>run.techs[key]>0)) return;
   const o=run.player, bonus=rankFromLevel(run)*.25+finePower(run)*.72;
   const ready=(key,wait,action)=>{
     const n=Math.min(TECH_CAP,run.techs[key]??0);
@@ -476,7 +491,7 @@ function chestAttacks(run,fx) {
       for(let i=0;i<n+1;i++){
         const e=nearest(run,o,reach(251),hit);
         if(!e)break;
-        e.slow=Math.max(e.slow??0,1.0+n*.36);
+        if(e.type!=='tin')e.slow=Math.max(e.slow??0,1.0+n*.36);
         hit.add(e.id);strike(run,fx,o,e,5+n*2+bonus,'#9ee6ff',key);
       }
       return hit.size>0;
@@ -488,7 +503,7 @@ function chestAttacks(run,fx) {
       const swept=run.enemies.filter(v=>distance(v,o)<reach(280) && Math.cos(Math.atan2(v.y-o.y,v.x-o.x)-a)>.64).slice(0,n+3);
       for(const e of swept){
         const angle=Math.atan2(e.y-gate.y,e.x-gate.x);
-        const d=e.type==='boss'?13:31+n*12;
+        const d=e.type==='tin'?0:e.type==='boss'?13:31+n*12;
         // Always push attackers away from the castle, never into the wall.
         e.x=clamp(e.x+Math.cos(angle)*d,24,width-24);
         e.y=clamp(e.y+Math.sin(angle)*d,36,height-36);
@@ -509,7 +524,7 @@ function chestAttacks(run,fx) {
       run.heroBarrier=.95+n*.56;
       fx.rings.push({x:o.x,y:o.y,radius:reach(110+n*12),life:.52,color:'#a3fff0',style:key});
       for(const e of close) {
-        const a=Math.atan2(e.y-gate.y,e.x-gate.x), d=e.type==='boss'?0:18+n*5;
+        const a=Math.atan2(e.y-gate.y,e.x-gate.x), d=e.type==='boss'||e.type==='tin'?0:18+n*5;
         e.x=clamp(e.x+Math.cos(a)*d,24,width-24);
         e.y=clamp(e.y+Math.sin(a)*d,36,height-36);
         strike(run,fx,o,e,3.4+n*1.7+bonus,'#a3fff0',key);
@@ -537,34 +552,50 @@ function hitHero(run,fx,enemy) {
   fx.rings.push({x:run.player.x,y:run.player.y,radius:80,life:.55,color:'#a3fff0'});
 }
 function specialSpell(run, fx) {
+  const power=legacyPower(run);
+  if(magicDry(run)){
+    if(run.waveTime>=run.spellAt && nearest(run,run.player,reach(152),new Set())){
+      shoot(run,fx,run.player,152,(4+run.level*.30)*.5,'#b8bad3',1,'star');
+      run.spellAt=run.waveTime+1.90;
+    }
+    return;
+  }
   const blessed = run.blessing > 0;
-  if (run.power < 2 && !blessed) return;
+  if (power < 2 && !blessed){
+    if(run.waveTime>=run.spellAt && nearest(run,run.player,reach(152),new Set())){
+      shoot(run,fx,run.player,152,4+run.level*.30,'#cfecff',1,'star');
+      run.spellAt=run.waveTime+1.90;
+    }
+    return;
+  }
   if (run.waveTime < run.spellAt) return;
   const origin = run.player;
-  const radius = run.power >= 4 ? 249 : 125 + 13 * run.power;
-  const damage = 3 + run.power * 2 + Math.floor(run.level / 3) + (blessed ? 5 : 0);
-  if (run.power >= 3 && run.power !== 4) {
+  const radius = power >= 4 ? 249 : 125 + 13 * power;
+  const damage = 3 + power * 2 + Math.floor(run.level / 3) + (blessed ? 5 : 0);
+  if (power >= 3 && power !== 4) {
     const color = '#b9eaff';
-    shoot(run, fx, origin, radius + 45, damage + 2, color, run.power >= 5 ? 8 : 4, 'bolt');
+    shoot(run, fx, origin, radius + 45, damage + 2, color, power >= 5 ? 8 : 4, 'bolt');
   } else {
-    const color = run.power >= 4 ? '#f9a9df' : '#ffe09b';
+    const color = power >= 4 ? '#f9a9df' : '#ffe09b';
     const targets = [...run.enemies].filter(enemy => distance(enemy, origin) < reach(radius));
     if (!targets.length) return;
     fx.rings.push({ x: origin.x, y: origin.y, radius:reach(radius), life: .55, color, style:'orbit' });
     castPose(run,fx,origin,targets[0]);
+    recordLaunch(fx.soundBeat,'orbit');
     for (const enemy of targets) hurt(run, fx, enemy, damage, color, true, 'orbit');
   }
   run.spellAt = run.waveTime + (blessed ? 1.55 : 2.75);
 }
-export function releaseBurst(run, fx) {
-  if (run.outcome !== 'play' || run.charge < BURST_CHARGE) return false;
-  run.charge = 0;
+export function releaseBurst(run, fx, star=false) {
+  if (run.outcome !== 'play' || (!star && run.charge < BURST_CHARGE)) return false;
+  if(!star)run.charge = 0;
+  const weak=magicDry(run)&&!star;
   run.bursts++;
   castPose(run,fx,run.player,nearest(run,run.player,BURST_RADIUS,new Set())??run.player);
-  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: '#fdb9e9', style: 'burst' });
+  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: weak?'#c4bbd2':star?'#ffe49b':'#fdb9e9', style: weak?'orbit':'burst' });
   for (const enemy of [...run.enemies]) {
     if (distance(enemy, run.player) > BURST_RADIUS + enemy.radius * .35) continue;
-    hurt(run, fx, enemy, 20 + finePower(run) * 4 + run.level, '#ed92cd', false, 'burst');
+    hurt(run, fx, enemy, (20 + finePower(run) * 4 + run.level)*(weak?.5:1), weak?'#b8bad3':'#ed92cd', false, 'burst');
   }
   for (const coin of run.drops) {
     if (!inCastle(run.player) && distance(coin, run.player) <= BURST_RADIUS + 40) coin.pulled = true;
@@ -669,7 +700,7 @@ function defeat(run, fx, enemy, color, charge = true) {
   run.kills++;
   const jumbo = enemy.type === 'boss';
   if(jumbo){fx.bossDefeatSerial=(fx.bossDefeatSerial??0)+1;battleMoment(fx,'boss-defeat',enemy.x,enemy.y-16);}
-  else battleMoment(fx,'enemy-defeat',enemy.x,enemy.y-10);
+  else {fx.soundBeat.defeats++;battleMoment(fx,'enemy-defeat',enemy.x,enemy.y-10);}
   dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
   if(dropsGem(run.gemSeed??run.rng,enemy)){
     const gems=run.gemDrops??=[];
@@ -729,12 +760,22 @@ export function tick(run, fx, dt) {
   }
   move(p,p.tx,p.ty,playerSpeed(run),dt);
   trackPatrol(run,fx);
+  const wasMagic=magicLevel(run);
+  run.magic=inCastle(p)?MAGIC_MAX:Math.max(0,wasMagic-magicRate(run)*dt);
+  if(wasMagic<MAGIC_MAX-4&&inCastle(p)){
+    fx.rings.push({x:p.x,y:p.y,radius:117,life:.46,color:'#a9f0ff'});
+    if(wasMagic<=30)fx.labels.push({x:p.x,y:p.y-60,life:1.25,text:'まほう まんたん！'});
+  }
   run.blessing = Math.max(0, run.blessing - dt);
   run.heroSafe = Math.max(0,(run.heroSafe??0)-dt);
   run.heroBarrier = Math.max(0,(run.heroBarrier??0)-dt);
   run.heroHp = Math.min(heroMaxHp(run),(run.heroHp ?? heroMaxHp(run))+(inCastle(run.player)?3*dt:0));
   if (run.elapsed >= run.chainUntil) run.chain = 0;
   waveSpawns(run);
+  if(starRushActive(run)&&run.elapsed>=(run.starBurstAt??0)){
+    releaseBurst(run,fx,true);
+    run.starBurstAt=run.elapsed+STAR_BURST_INTERVAL;
+  }
   releaseBurst(run, fx);
   specialSpell(run, fx);
   chestAttacks(run,fx);
@@ -744,30 +785,26 @@ export function tick(run, fx, dt) {
     const roaming = !inCastle(run.player);
     const weapon=Object.hasOwn(SHOP_WEAPONS,run.shopKit?.weapon)?SHOP_WEAPONS[run.shopKit.weapon]:SHOP_WEAPONS.claw;
     const damage = heroAttack(run) + (roaming ? 2.6 : 0) + finePower(run) * 2.05 + (run.blessing > 0 ? 4 : 0);
-    const count = (roaming || run.blessing > 0 ? 3 : 2) + Math.floor(run.power / 2) + Math.floor(run.level / 6);
+    const count = (roaming || run.blessing > 0 ? 3 : 2) + Math.floor(legacyPower(run) / 2) + Math.floor(run.level / 6);
     shoot(run, fx, run.player, (teamTrial ? 96 : 112) + finePower(run) * 7 + (run.blessing > 0 ? 39 : 0) + weapon.range, damage * weapon.damage, '#fff0a3', count + weapon.count, 'scratch');
     if(run.waveTime >= (run.allyAt??0)){
     const companion=SHOP_SOLDIERS[shopRoleId(run,'companion')];
     const defender=SHOP_SOLDIERS[shopRoleId(run,'defender')];
-    const allyScaling=forgeRank(run,'friend')*.24+Math.floor(run.power/2)+Math.floor(run.level/4);
+    const allyScaling=guardDamageBonus(run), allyReach=guardRangeBonus(run);
     const defenderScaling=run.wave+Math.floor(run.level/5);
     for (let i=0;i<escortCount(run);i++){
       const hired=i===0?companion:null;
       shoot(run,fx,escortSpot(run,i),hired?.range??(teamTrial?218:183),
-        (hired?.damage??(teamTrial?5:4))+allyScaling,hired?.color??'#b3fff1',hired?.targets??2,'leaf','escort-'+i);
+        otomoDamage(run,hired?.damage??(teamTrial?5:4)),hired?.color??'#b3fff1',hired?.targets??2,'leaf','escort-'+i);
     }
     for (let i=0;i<chestGuardCount(run);i++){
       const hired=i===0?defender:null;
-      shoot(run,fx,lootGuardSpot(i),hired?.range??173,(hired?.damage??3.5)+defenderScaling,
+      shoot(run,fx,lootGuardSpot(i),(hired?.range??173)+allyReach,(hired?.damage??3.5)+defenderScaling+allyScaling,
         hired?.color??'#fbc57f',hired?.targets??1,'ward','defender-'+i);
     }
-    for (let i = 0; i < fortRank(run.deposited); i++) shoot(run, fx, friendSpot(i, true), 170,
-      3 + Math.floor(run.level / 6), '#ffdf88', 1, 'leaf');
+    for (let i = 0; i < fortGuardCount(run); i++) shoot(run, fx, friendSpot(i, true), 170+allyReach,
+      3 + Math.floor(run.level / 6)+allyScaling, '#ffdf88', 1, 'leaf');
     if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
-    if(rallyActive(run)){
-      for(let i=0;i<2;i++)shoot(run,fx,friendSpot(i+3,true),245,14+run.wave*4,'#91f5e8',3,'leaf');
-      shoot(run,fx,gate,232,8+run.wave*3,'#a1ffe7',3,'ward');
-    }
     run.allyAt=run.waveTime+(teamTrial?.68:.92);
     }
     run.attack = Math.max(.21, .52 - .030 * finePower(run) - .008 * run.level - (run.blessing > 0 ? .09 : 0));
@@ -778,6 +815,7 @@ export function tick(run, fx, dt) {
     const pace = (enemy.type === 'boss' ? doBossMove(run, enemy, dt) : 1) * (enemy.slow>0 ? (enemy.type==='boss'?.80:.55) : 1);
     if(enemy.slow>0)enemy.slow=Math.max(0,enemy.slow-dt);
     enemy.hit = Math.max(0, enemy.hit - dt);
+    if(enemy.wardFlash>0)enemy.wardFlash=Math.max(0,enemy.wardFlash-dt);
     const angle = Math.atan2(enemy.y - gate.y, enemy.x - gate.x);
     const arrival = 96 + (enemy.id % 4) * 11;
     move(enemy, gate.x + Math.cos(angle) * arrival, gate.y + Math.sin(angle) * arrival, enemy.speed * pace, dt);
@@ -786,7 +824,8 @@ export function tick(run, fx, dt) {
       if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + .58 + (enemy.id % 6) * .15; continue; }
       enemy.attackAt = run.waveTime + 1.9;
       const damage = TYPES[enemy.type].damage + (enemy.elite ? (run.trial===null&&run.area>=3?2:3) : 0) + Math.floor((run.area + run.wave) / (run.trial===null?5:4)) - Number(isOpening(run, enemy.id - 1));
-      run.hp = Math.max(0, run.hp - Math.max(1, damage - Math.ceil(run.castle*.67) - Math.floor(fortRank(run.deposited) / 2)));
+      const applied=Math.max(1, damage - Math.ceil(run.castle*.67) - Math.floor(fortRank(run.deposited) / 2));
+      run.hp = Math.max(0, run.hp - applied);
       fx.impact = .27;
       fx.castleHitSerial = (fx.castleHitSerial ?? 0) + 1;
       fx.castleAlertUntil = run.elapsed + CASTLE_ALERT_SECONDS;
@@ -832,12 +871,15 @@ export function tick(run, fx, dt) {
   fx.labels = fx.labels.filter(effect => (effect.life -= dt) > 0);
   fx.impact = Math.max(0, fx.impact - dt);
   fx.heroHit = Math.max(0, fx.heroHit - dt);
-  // A nearby fresh gem can land before the clear screen takes over.
-  const nearbyGem=run.gemDrops.some(gem=>gem.age<.6&&distance(gem,run.player)<=86);
-  // Intermediate waves keep gems and beads. Do not hold the clear screen for loot far away.
-  if (!nearbyGem && run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet) && (run.wave!==2 || !run.beads.some(b=>b.magnet))) {
-    run.drops = [];
-    run.coins += 5;
+  // Wait for existing magnet animation, then settle the distant floor loot once.
+  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt &&
+      !run.drops.some(c=>c.magnet) && !run.beads.some(b=>b.magnet)) {
+    const coins=run.drops.reduce((n,c)=>n+c.value,0),gems=run.gemDrops.length,xp=run.beads.reduce((n,b)=>n+b.value,0);
+    run.clearSweep={wave:run.wave,coins,gems,xp};
+    run.drops=[];run.gemDrops=[];run.beads=[];
+    run.coins=Math.min(1000000,run.coins+coins+5);
+    run.gemPickups=(run.gemPickups??0)+gems;
+    if(xp)earnXp(run,fx,xp);
     run.outcome = run.wave === 2 ? 'finish' : 'wave';
   }
 }

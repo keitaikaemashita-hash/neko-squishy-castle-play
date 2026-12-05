@@ -1,12 +1,12 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=27';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=27';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=29';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=29';
 
-import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=27';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=27';
+import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=29';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=29';
 
-import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=27';
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=27';
-import { applyShopKit, cleanShop, shopState } from './shop.js?v=27';
+import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=29';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=29';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=29';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -25,10 +25,18 @@ function upgradeProgress(run) {
   run.forgeRanks=Object.fromEntries(Object.entries(upgrades).map(([key,item])=>[
     key,valid(ranks?.[key],item.max*item.levels)?Math.max(ranks[key],run[key]*item.levels):run[key]*item.levels,
   ]));
-  run.patrolMask=valid(run.patrolMask,3)?run.patrolMask:0;
-  run.patrolReady=run.patrolMask===3&&run.patrolReady===true;
+  run.legacyMagicRank=valid(run.legacyMagicRank,15)?run.legacyMagicRank:(run.magic===undefined?run.forgeRanks.power:0);
+  run.magic=validNumber(run.magic,0,MAGIC_MAX)?run.magic:MAGIC_MAX;
+  run.patrolMask=valid(run.patrolMask,7)?run.patrolMask:0;
+  run.starFollowers=valid(run.starFollowers,OTOMO_CAP)?run.starFollowers:0;
+  run.starRushUntil=validNumber(run.starRushUntil,run.elapsed,run.elapsed+STAR_RUSH_SECONDS)?run.starRushUntil:0;
+  run.starBurstAt=run.starRushUntil===0?0:validNumber(run.starBurstAt,run.elapsed-.15,run.elapsed+STAR_BURST_INTERVAL)?run.starBurstAt:run.elapsed;
+  delete run.starBankMask;
+  const sweep=run.clearSweep;
+  run.clearSweep=sweep?.wave===run.wave&&['wave','finish'].includes(run.outcome)&&
+    ['coins','gems','xp'].every(k=>valid(sweep[k],1000000))?sweep:null;
+  delete run.patrolReady;delete run.rallyUntil;delete run.castleWardUntil;
   run.calls=valid(run.calls,1000000)?run.calls:0;
-  run.rallyUntil=validNumber(run.rallyUntil,0,86400)?run.rallyUntil:0;
   return run;
 }
 function upgradeHero(run) {
@@ -120,7 +128,7 @@ function validRun(run) {
     ['serial', 'spawned', 'kills', 'hits', 'coins'].every(key => validInt(run[key], 0, 1000000)) &&
     validInt(run.rng, 0, 4294967295) && validNumber(run.attack, -1, 2) &&
     validItems(run.enemies, enemy => validPoint(enemy) &&
-      ['jelly', 'dash', 'guard', 'twin', 'mini', 'boss'].includes(enemy.type) &&
+      ['jelly', 'dash', 'guard', 'twin', 'mini', 'tin', 'boss'].includes(enemy.type) &&
       ['id', 'hp', 'max', 'radius', 'speed', 'attackAt', 'hit', 'stage', 'cue']
         .every(key => validNumber(enemy[key], -2, 86410))) &&
     validItems(run.drops, coin => validPoint(coin) && validInt(coin.value, 1, 1000000) && validNumber(coin.age, 0, 86400));

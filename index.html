@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="20">
+<meta name="game-revision" content="29">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=27">
-<link rel="stylesheet" href="./shop.css?v=27">
-<link rel="stylesheet" href="./home.css?v=27">
+<link rel="stylesheet" href="./style.css?v=29">
+<link rel="stylesheet" href="./shop.css?v=29">
+<link rel="stylesheet" href="./home.css?v=29">
 </head>
 <body>
 <main id="game-shell">
@@ -37,9 +37,10 @@
       <div id="burst" class="burst" aria-label="ぷにバーストは まんたんで じどう はつどう"><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">じどう 0 / 12</span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></div>
       <div id="field-chest" class="field-chest" hidden><span aria-hidden="true">🔑</span> <span id="field-chest-note">ふれると カギの もんだい</span><small id="field-chest-time" hidden></small></div>
       <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
-      <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
+      <button type="button" id="castle-home" class="return" aria-label="おしろに もどって まほうを ためる">⌂ おしろへ</button>
       <div id="castle-warning" class="castle-warning" role="status" hidden><span aria-hidden="true">⚠</span> おしろが こうげき されてる！</div>
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
+      <span id="otomo-rush" class="otomo-rush" role="status" hidden></span>
       <span id="chain" class="chain" hidden></span>
       <div id="magnet-notice" class="magnet-notice" hidden role="status"><span class="magnet-icon" aria-hidden="true">✦</span><div><strong id="magnet-title"></strong><small id="magnet-count"></small></div></div>
       <div id="field-buffs" class="field-buffs" hidden aria-label="たからばこの パワーアップ"><span id="speed-buff" hidden></span><span id="xp-buff" hidden></span></div>
@@ -57,19 +58,19 @@
       <div class="game-actions">
         <button type="button" id="pause" class="button quiet">いちじていし</button>
         <button type="button" id="book" class="button quiet" aria-label="ぷにぷにで あそぶ">ぷにぷに</button>
-        <button type="button" id="battle-chest" class="button quiet chest-button" aria-label="おみせ">おみせ</button>
       </div>
       <div class="forge-card">
-        <div class="forge-ranks" aria-label="いまの つよさ"><span>✦ まほう <strong id="rank-power">0</strong></span><span>♧ なかま <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
+        <div class="magic-hud" id="magic-hud"><span>💧 まほう</span><meter id="magic-meter" min="0" max="100" value="100" aria-label="まほうゲージ"></meter><strong id="magic-label">100%</strong></div>
+        <div class="forge-ranks" aria-label="いまの つよさ"><span>⚔ こうげき <strong id="rank-power">0</strong></span><span>◎ はんい <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
         <button type="button" id="forge" class="button forge"><strong>ながく おして きょうか</strong><small id="forge-next"></small>
         <progress id="forge-meter" max="1" value="0" aria-label="ながく おす メーター"></progress></button>
-        <button type="button" id="rally" class="button quiet rally"><strong>えんぐんを よぶ</strong><small id="rally-tip"></small></button>
+        <div class="otomo-readout"><strong id="otomo-label">★ オトモ 0 / 6</strong><small id="otomo-tip">ほしを とると すぐ ふえる</small></div>
       </div>
       <div id="field-kit" class="field-kit" aria-label="つかえる わざ"><div><strong>わざ</strong> <span id="field-chest-count"></span></div><span id="tech-list">✧ ひっかき</span><span id="crew-summary" class="crew-summary"></span></div>
     </aside>
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=27"></script>
+<script type="module" src="./game.js?v=29"></script>
 </body>
 </html>
