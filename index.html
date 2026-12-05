@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="12">
+<meta name="game-revision" content="13">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=12">
+<link rel="stylesheet" href="./style.css?v=13">
 </head>
 <body>
 <main id="game-shell">
@@ -19,11 +19,11 @@
       <h1>スクイーズ<span>城</span></h1>
       <p class="landing-line">もちおうと、おしろを まもろう！</p>
       <button type="button" class="button primary start-button" id="start" disabled>あそぶ <span aria-hidden="true">›</span></button>
-      <div class="landing-actions">
-        <button type="button" class="button quiet" id="title-book">ずかん</button>
-        <button type="button" class="button quiet chest-button" id="title-chest">たからばこ</button>
-        <button type="button" class="button quiet" id="title-settings">せってい</button>
+      <div class="landing-toy-menu" aria-label="スクイーズ">
+        <button type="button" class="button quiet toy-entry" id="title-book"><span aria-hidden="true">🐾</span><span><strong>ぷにぷにで あそぶ</strong><small>もっている スクイーズ</small></span></button>
+        <button type="button" class="button quiet chest-button toy-entry" id="title-chest"><span aria-hidden="true">🔑</span><span><strong>たからばこを あける</strong><small>あたらしい スクイーズ</small></span></button>
       </div>
+      <button type="button" class="button quiet title-setting-link" id="title-settings">せってい</button>
     </div>
   </div>
   <div id="battle" hidden>
@@ -32,7 +32,7 @@
       <button type="button" id="study" class="burst study"><span aria-hidden="true">✧</span><span>まほうラッシュ</span><span id="study-charge">こたえて はつどう</span></button>
       <div id="banner" class="banner" aria-live="polite"></div>
       <div id="burst" class="burst" aria-label="ぷにバーストは まんたんで じどう はつどう"><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">じどう 0 / 12</span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></div>
-      <button type="button" id="field-chest" class="field-chest" hidden><span aria-hidden="true">🔑</span> たからばこを あける</button>
+      <div id="field-chest" class="field-chest" hidden><span aria-hidden="true">🔑</span> <span id="field-chest-note">ふれると カギの もんだい</span><small id="field-chest-time" hidden></small></div>
       <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
       <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
@@ -46,8 +46,8 @@
     <aside class="controls" aria-label="つよくする">
       <div class="game-actions">
         <button type="button" id="pause" class="button quiet">いちじていし</button>
-        <button type="button" id="book" class="button quiet">ずかん</button>
-        <button type="button" id="battle-chest" class="button quiet chest-button">たからばこ</button>
+        <button type="button" id="book" class="button quiet" aria-label="ぷにぷにで あそぶ">ぷにぷに</button>
+        <button type="button" id="battle-chest" class="button quiet chest-button" aria-label="スクイーズの たからばこ">ぷにガチャ</button>
       </div>
       <div class="forge-card">
         <div class="forge-ranks" aria-label="いまの つよさ"><span>✦ まほう <strong id="rank-power">0</strong></span><span>♧ なかま <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
@@ -60,6 +60,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=12"></script>
+<script type="module" src="./game.js?v=13"></script>
 </body>
 </html>

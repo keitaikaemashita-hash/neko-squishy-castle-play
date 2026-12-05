@@ -1,7 +1,7 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=12';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=13';
 
-import { stagePlan, patternFor } from './waves.js?v=12';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=12';
+import { stagePlan, patternFor } from './waves.js?v=13';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=13';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -51,7 +51,7 @@ export function newRun(area, trial = null, seed = Date.now()) {
   const maxHp = rule === 'fragile' ? 71 : 104;
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
-    heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
+    heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
     arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, patrolReady:false, rallyUntil:0, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
@@ -66,6 +66,7 @@ export function nextWave(run) {
   run.spellAt = 0;
   run.allyAt = 0;
   run.fieldOpened = 0;
+  run.fieldClaims = {};
   run.techAt = {};
   run.heroBarrier = 0;
   run.heroSafe = 0;

@@ -1,44 +1,80 @@
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=12';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=12';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=13';
+import { inCastle } from './engine.js?v=13';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=13';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
   const el=id=>document.getElementById(id);
   const tag=tier=>'<span class="rarity-tag" data-rarity="'+tier+'">'+rarities[tier].label+'</span>';
-  const summary=()=>{
+  const summary=(part='all')=>{
     const {broken,unlocked,next,odds,guaranteed}=rarityProgress(profile);
     const list=Object.keys(rarities).map(tier=>tag(tier)+' '+(unlocked.includes(tier)?'でる：'+(odds[tier]??0)+'%':'まだ') ).map(x=>'<li>'+x+'</li>').join('');
     const tip=next ? 'あと '+next.remaining+'ひき あそぶと '+next.label+' が ひらくよ。' : 'すべての レアどが ひらいたよ。';
     const goal=next?.unlock??rarities.super.unlock;
-    return '<aside class="rarity-summary" aria-label="レアどの かいほう"><ul>'+list+'</ul>'+
-      '<label for="rarity-break-progress">こわした かず：'+broken+'ひき</label>'+
-      '<progress id="rarity-break-progress" max="'+goal+'" value="'+Math.min(broken,goal)+'"></progress><p>'+tip+'</p>'+
-      (guaranteed?'<p>つぎの たからばこで '+rarities[guaranteed].label+' が でるよ。</p>':'')+'</aside>';
+    const progress='<label for="rarity-break-progress">こわした かず：'+broken+'ひき</label>'+
+      '<progress id="rarity-break-progress" max="'+goal+'" value="'+Math.min(broken,goal)+'"></progress><p>'+tip+'</p>';
+    const rates='<ul>'+list+'</ul>';
+    const guarantee=guaranteed?'<p>つぎの たからばこで '+rarities[guaranteed].label+' が でるよ。</p>':'';
+    return '<aside class="rarity-summary" aria-label="レアどの かいほう">'+
+      (part!=='progress'?rates:'')+(part!=='rates'?progress:'')+(part==='all'?guarantee:'')+'</aside>';
   };
-  function chest(before) {
-    const run=getRun(), inBattle=before==='play';
-    const isFull=!chestPool(profile).length;
-    const battlefield=inBattle && run ? '<div class="chest-wallet"><span>おしろの コイン</span><strong>'+run.coins+'</strong></div>' : '';
-    const buttons=(inBattle ? '<button type="button" class="button primary" id="open-battle-chest"'+(canOpen(profile,run,'battle')?'':' disabled')+'>おしろの コインで あける</button>' : '') +
-      '<button type="button" class="button '+(inBattle?'quiet':'primary')+'" id="open-coin-chest"'+(canOpen(profile,run,'treasure')?'':' disabled')+'>たからコインで あける</button>';
-    const batch=(inBattle ? '<button type="button" class="button quiet" id="open-battle-batch"'+(canOpenBatch(profile,run,'battle',10)?'':' disabled')+'>おしろの コインで 10こ</button>' : '') +
-      '<button type="button" class="button quiet" id="open-coin-batch"'+(canOpenBatch(profile,run,'treasure',10)?'':' disabled')+'>たからコインで 10こ</button>';
-    const tip=isFull?'いれものが いっぱい。スクイーズで あそぼう。':inBattle && !canOpen(profile,run,'battle')
-      ?'おしろで、コイン 20まいから。なみを クリアすると、たからコインも たまるよ。'
-      :'もんだいに こたえると カギが あくよ。かならず 1ぴき でてくる！';
-    openPanel('chest',heading('ぷにぷに たからばこ',tip)+
-      '<div class="chest-hero" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div></div>'+
-      '<div class="chest-coins">'+battlefield+'<div class="chest-wallet"><span>たからコイン</span><strong>'+profile.treasure.coins+'</strong></div></div>'+
-      '<p class="chest-cost">1こ '+TREASURE_COST+' まい ・ 10こ '+TREASURE_COST*10+' まい／8もん</p>'+
-      '<div class="row-actions chest-actions">'+buttons+'</div><div class="row-actions chest-actions chest-batch-actions">'+batch+'</div>'+summary()+
-      '<div class="row-actions">'+button('enemy-from-chest','てきずかん')+button('chest-back','もどる')+'</div>');
-    if(inBattle){
+  let chestReturn=null;
+  const returnLabel=before=>before==='play'?'たたかいに もどる':before==='reward'?'ごほうびに もどる':'タイトルに もどる';
+  const detail=(label,html)=>'<details class="toy-more"><summary>'+label+'</summary>'+html+'</details>';
+  function chest(before,back=null) {
+    chestReturn=back?{before,back}:null;
+    returnToChest(before);
+  }
+  function chestFromGallery(before,area,tier,exitedFromChest=false) {
+    if(!exitedFromChest) chestReturn={before,area,tier};
+    returnToChest(before);
+  }
+  function returnToChest(before) {
+    const run=getRun(),inBattle=before==='play',full=!chestPool(profile).length;
+    const guarantee=rarityProgress(profile).guaranteed;
+    const fromGallery=chestReturn?.before===before&&!chestReturn.back;
+    const castleAvailable=inBattle&&run&&canOpen(profile,run,'battle');
+    const wallet=(source,name,coins,ready,main,unavailable)=>{
+      const battle=source==='battle', id=battle?'open-battle':'open-coin';
+      const batch=canOpenBatch(profile,run,source,10);
+      const howMany=(cost,enabled)=>enabled?cost+'まい':unavailable?unavailable:full?'いれものが いっぱい':
+        coins<cost?'あと '+(cost-coins)+'まい':'しまう ばしょが たりない';
+      return '<section class="chest-wallet-block'+(main?' is-main':'')+'"><div class="chest-wallet-head"><span>'+
+        name+'</span><strong>'+coins+' <small>まい</small></strong></div>'+
+        '<div class="row-actions chest-actions"><button type="button" class="button '+(main&&ready?'primary':'quiet')+'" id="'+id+
+        '-chest"'+(ready?'':' disabled')+'>1こ あける<small>'+howMany(TREASURE_COST,ready)+'</small></button>'+
+        '<button type="button" class="button quiet" id="'+id+'-batch"'+(batch?'':' disabled')+'>10こ あける<small>'+
+        howMany(TREASURE_COST*10,batch)+(batch?'・8もん':'')+'</small></button></div></section>';
+    };
+    const castleHint=inBattle&&run&&!inCastle(run.player)?'おしろで つかえる':'';
+    const fieldWallet=inBattle&&run?wallet('battle','おしろの コイン',run.coins,castleAvailable,castleAvailable,castleHint):'';
+    const bankWallet=wallet('treasure','たからコイン',profile.treasure.coins,canOpen(profile,run,'treasure'),!castleAvailable,'');
+    const tip=full?'いれものが いっぱい。 もっている スクイーズで あそぼう。':'もんだいに こたえると、スクイーズが でてくるよ。';
+    openPanel('chest',heading('たからばこ',tip)+
+      '<div class="chest-hero chest-cover" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div></div>'+
+      (guarantee?'<p id="chest-guarantee" class="chest-guarantee">つぎは '+rarities[guarantee].label+' が でるよ。</p>':'')+
+      '<div class="chest-wallet-stack">'+fieldWallet+bankWallet+'</div>'+
+      '<div class="row-actions toy-back-row">'+(fromGallery?'':button('enemy-from-chest','ぷにぷにで あそぶ',full))+
+      button('chest-back',chestReturn?.before===before?(chestReturn.back?'ごほうびに もどる':'ぷにぷにに もどる'):returnLabel(before))+'</div>'+
+      detail('レアど と でる かくりつ',summary('rates')));
+    const returnToParent=(allowCallback=false)=>{
+      const previous=chestReturn;
+      if(previous?.before===before){
+        if(previous.back&&!allowCallback)return false;
+        chestReturn=null;
+        if(previous.back)previous.back();
+        else gallery(before,previous.area,previous.tier);
+        return true;
+      }
+      return false;
+    };
+    if(inBattle&&run){
       on('open-battle-chest',()=>askChest('battle',before));
       on('open-battle-batch',()=>askChest('battle',before,10));
     }
     on('open-coin-chest',()=>askChest('treasure',before));
     on('open-coin-batch',()=>askChest('treasure',before,10));
-    on('enemy-from-chest',()=>gallery(before));
-    on('chest-back',()=>goBack(before));
+    if(!fromGallery)on('enemy-from-chest',()=>{if(!returnToParent())gallery(before,undefined,undefined,true);});
+    on('chest-back',()=>{if(!returnToParent(true))goBack(before);});
   }
   function reveal(figure,before) {
     const {name,description}=materials[figure.kind];
@@ -46,44 +82,65 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       '<div class="chest-unlock'+(lessMotion()?' calm':'')+'">'+heading(figure.name+' を みつけた！',name+'　'+description)+tag(figure.rarity??'normal')+
       '<div class="chest-hero chest-open" aria-hidden="true"><div class="chest-rays"></div><div class="chest-case"><i></i><b></b><em>✦</em></div>'+
       '<canvas id="chest-figure" width="440" height="330"></canvas></div></div>'+
-      '<div class="row-actions">'+button('touch-found','さわって みる',true)+button('chest-back','もどる')+'</div>');
+      '<div class="row-actions">'+button('touch-found','さわって みる',true)+button('chest-back','たからばこに もどる')+'</div>');
     drawSpecimen(el('chest-figure'),figure,{tiny:true});
-    on('touch-found',()=>room(figure,before));
-    on('chest-back',()=>goBack(before));
+    on('touch-found',()=>room(figure,before,true));
+    on('chest-back',()=>returnToChest(before));
   }
-  function gallery(before,area=Math.min(getRun()?.area??variantSpecimens.find(f=>profile.treasure.items[f.id]?.stock)?.area??0,profile.unlocked),tier='normal') {
-    const owned=Object.keys(profile.treasure.items).length, info=rarityProgress(profile);
+  function gallery(before,area,tier,exitedFromChest=false) {
+    const owned=Object.keys(profile.treasure.items).length,info=rarityProgress(profile);
+    const ready=f=>profile.treasure.items[f.id]?.stock>0;
+    const priority={normal:0,rare:1,super:2};
+    const available=variantSpecimens.filter(ready).sort((a,b)=>priority[b.rarity]-priority[a.rarity]);
+    const best=available.find(f=>f.area===area)??available[0];
+    area??=best?.area??Math.min(getRun()?.area??0,profile.unlocked);
+    tier??=best?.area===area?best.rarity:'normal';
     const columns=variantSpecimens.filter(f=>f.area===area&&f.rarity===tier);
     const options=Array.from({length:6},(_,a)=>specimens[a*6]).map((f,i)=>'<option value="'+i+'"'+(i===area?' selected':'')+'>'+f.place+'</option>').join('');
     const ranks=Object.values(rarities).map(r=>'<option value="'+r.key+'"'+(r.key===tier?' selected':'')+'>'+r.label+(info.unlocked.includes(r.key)?'':'（まだ）')+'</option>').join('');
-    const tiles=columns.map(f=>{
-      const item=profile.treasure.items[f.id];
-      const mark=item?.stock ? 'のこり '+(f.uses-item.wear)+'かい'+(item.stock>1?'　＋'+(item.stock-1)+'ひき':'')
-        : item ? 'また たからばこで' : 'まだ みつけていない';
-      return (item?.stock?'<button type="button" class="spec-card" data-specimen="'+f.id+'">':'<div class="spec-card empty">')+
+    const tile=f=>{
+      const item=profile.treasure.items[f.id], selected=ready(f);
+      const mark=selected?'のこり '+(f.uses-item.wear)+'かい'+(item.stock>1?'　＋'+(item.stock-1)+'ひき':'')
+        :item?'また たからばこで':'まだ みつけていない';
+      return (selected?'<button type="button" class="spec-card" data-specimen="'+f.id+'">':'<div class="spec-card empty">')+
         '<canvas width="200" height="166" data-spec-art="'+f.id+'" aria-hidden="true"></canvas><strong>'+(item?f.name:'？？？')+
-        '</strong><span>'+(item?materials[f.kind].name:'　')+'</span><small>'+mark+'</small>'+(item?.stock?'</button>':'</div>');
-    }).join('');
-    openPanel('enemy-book',heading('てきずかん','みつけた てき '+owned+' / '+variantSpecimens.length+'　きになる てきを さわろう。')+
-      '<div class="row-actions">'+button('show-old-book','スクイーズずかん')+button('gallery-chest','たからばこ',true)+'</div>'+
-      '<div class="settings rarity-filters"><label>ばしょ<select id="enemy-area">'+options+'</select></label><label>レアど<select id="enemy-rarity">'+ranks+'</select></label></div>'+
-      summary()+'<div class="spec-grid rarity-grid" data-rarity="'+tier+'">'+tiles+'</div>'+button('gallery-back','もどる'));
+        '</strong><span>'+(selected?'さわる':item?materials[f.kind].name:'　')+'</span><small>'+mark+'</small>'+(selected?'</button>':'</div>');
+    };
+    const playables=columns.filter(ready), emptyCollection=!best&&owned===0;
+    const found='<div class="spec-grid rarity-grid" data-rarity="'+tier+'">'+playables.map(tile).join('')+'</div>';
+    const hidden=columns.filter(f=>!ready(f));
+    const unowned=hidden.length?detail('まだ さわれない てき', '<div class="spec-grid rarity-grid" data-rarity="'+tier+'">'+hidden.map(tile).join('')+'</div>'):'';
+    const action=!best?'<p class="toy-next">まず たからばこで 1ぴき みつけよう。</p>'+
+      button('gallery-chest','たからばこを あける',true):!playables.length?'<button type="button" class="button primary" id="gallery-try" data-try="'+best.id+'">'+
+      best.name+' を さわる</button>':'';
+    openPanel('enemy-book',heading('ぷにぷにで あそぶ',best?'すきな スクイーズを えらんでね。':'')+
+      action+found+
+      (emptyCollection?'':'<div class="settings rarity-filters"><label>ばしょ<select id="enemy-area">'+options+'</select></label><label>レアど<select id="enemy-rarity">'+ranks+'</select></label></div>')+
+      '<div class="row-actions toy-back-row">'+(best?button('gallery-chest','たからばこを あける'):'')+
+      button('show-old-book','クリアの ごほうび')+button('gallery-back',exitedFromChest?'たからばこに もどる':returnLabel(before))+'</div>'+
+      (emptyCollection?'':summary('progress')+unowned)+
+      detail('レアど と きろく','<p class="muted">みつけた てき '+owned+' / '+variantSpecimens.length+'</p>'+summary(emptyCollection?'all':'rates')));
     for(const preview of el('panel').querySelectorAll('[data-spec-art]')) {
       const f=variantSpecimens[Number(preview.dataset.specArt)];
       drawSpecimen(preview,f,{tiny:true,wear:profile.treasure.items[f.id]?.wear??0});
     }
-    for(const tile of el('panel').querySelectorAll('[data-specimen]')) tile.onclick=()=>room(variantSpecimens[Number(tile.dataset.specimen)],before);
-    el('enemy-area').onchange=e=>gallery(before,Number(e.target.value),tier);
-    el('enemy-rarity').onchange=e=>gallery(before,area,e.target.value);
-    on('show-old-book',()=>oldBook(before,area));
-    on('gallery-chest',()=>chest(before));
-    on('gallery-back',()=>goBack(before));
+    for(const node of el('panel').querySelectorAll('[data-specimen],[data-try]')) node.onclick=()=>{
+      const f=variantSpecimens[Number(node.dataset.specimen??node.dataset.try)];
+      room(f,before,exitedFromChest);
+    };
+    if(!emptyCollection){
+      el('enemy-area').onchange=e=>gallery(before,Number(e.target.value),tier,exitedFromChest);
+      el('enemy-rarity').onchange=e=>gallery(before,area,e.target.value,exitedFromChest);
+    }
+    on('show-old-book',()=>oldBook(before,area,()=>gallery(before,area,tier,exitedFromChest)));
+    on('gallery-chest',()=>chestFromGallery(before,area,tier,exitedFromChest));
+    on('gallery-back',()=>exitedFromChest?returnToChest(before):goBack(before));
   }
-  function room(figure,before) {
+  function room(figure,before,exitedFromChest=false,returnToRewards=null) {
     const premium=figure.forever===true;
     const item=premium?{stock:1,wear:0}:profile.treasure.items[figure.id];
-    if(premium&&!profile.collection.includes(figure.sourceId))return oldBook(before,figure.area);
-    if(!item?.stock)return gallery(before,figure.area,figure.rarity??'normal');
+    if(premium&&!profile.collection.includes(figure.sourceId))return (returnToRewards??(()=>oldBook(before,figure.area)))();
+    if(!item?.stock)return gallery(before,figure.area,figure.rarity??'normal',exitedFromChest);
     const mat=materials[figure.kind], tier=figure.rarity??'normal', uses=figure.uses??USES;
     const verticalOK=premium||tier!=='normal', diagonalOK=tier==='super';
     const chips=['↔ よこに のばす',...(verticalOK?['↕ たてに ひっぱる']:[]),...(diagonalOK?['⤢ ななめに ねじる']:[])].map(t=>'<li>'+t+'</li>').join('');
@@ -98,7 +155,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       (premium?'':'<progress id="toy-break-meter" max="'+uses+'" value="0" aria-label="おした かず"></progress>')+
       '<strong id="toy-uses"></strong></div><p class="toy-status" id="toy-status" aria-live="polite"></p>'+
       '<div class="row-actions"><button type="button" class="button quiet" id="toy-sound" aria-pressed="'+profile.settings.sound+'">おと '+(profile.settings.sound?'オン':'オフ')+'</button>'+
-      button('toy-back',premium?'もどる':'てきずかん')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','たからばこ'):'')+'</div>');
+      button('toy-back',premium?'ごほうびに もどる':'べつのを さわる')+(!premium?button('toy-spare','つぎの 1ぴき',true)+button('toy-chest','たからばこを あける'):'')+'</div>');
     const pad=el('touch-toy'),canvas=el('specimen'),word=el('toy-touch-word');
     let pointer=null,origin=0,originY=0,pressAt=0,releaseAt=-1,breakAt=-1,nowDepth=0,amount=1,drag=0,wear=item.wear,raf=0,last=0;
     let swiped=false, gesture='', side=0, vertical=0, twist=0, reach=0, rise=0, rotation=0, soundAt=0, breakSound=false;
@@ -237,12 +294,12 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       el('toy-sound').setAttribute('aria-pressed',profile.settings.sound);
       if(profile.settings.sound)play('press',wear);
     });
-    on('toy-back',()=>premium?(before==='reward'?goBack(before):oldBook(before,figure.area)):gallery(before,figure.area,tier));
+    on('toy-back',()=>premium?(returnToRewards?returnToRewards():before==='reward'?goBack(before):oldBook(before,figure.area)):gallery(before,figure.area,tier,exitedFromChest));
     if(!premium){
-      on('toy-chest',()=>chest(before));
-      on('toy-spare',()=>room(figure,before));
+      on('toy-chest',()=>chestFromGallery(before,figure.area,tier,exitedFromChest));
+      on('toy-spare',()=>room(figure,before,exitedFromChest));
     }
     drawSpecimen(canvas,figure,{wear});
   }
-  return {chest,reveal,gallery,room};
+  return {chest,returnToChest,reveal,gallery,room};
 }

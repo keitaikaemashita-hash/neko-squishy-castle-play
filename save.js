@@ -1,8 +1,8 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=12';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=12';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=13';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=13';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=12';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP } from './field-loot.js?v=12';
+import { cleanTreasure, treasureState } from './treasure.js?v=13';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=13';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -34,10 +34,11 @@ function upgradeHero(run) {
   run.heroSafe=validNumber(run.heroSafe,0,8) ? run.heroSafe : 0;
   run.heroBarrier=validNumber(run.heroBarrier,0,8) ? run.heroBarrier : 0;
   run.fieldOpened=validInt(run.fieldOpened,0,31) ? run.fieldOpened & (run.wave===0?15:31) : 0;
+  run.fieldClaims=normalizeFieldClaims(run);
   run.escortHeading=validNumber(run.escortHeading,-Math.PI,Math.PI) ? run.escortHeading : -Math.PI/2;
   run.chestGuards=validInt(run.chestGuards,0,CASTLE_RECRUIT_CAP) ? run.chestGuards : 0;
   run.chestFollowers=validInt(run.chestFollowers,0,ESCORT_RECRUIT_CAP) ? run.chestFollowers : 0;
-  run.chestRecruitCount=validInt(run.chestRecruitCount,0,15) ? run.chestRecruitCount : 0;
+  run.chestRecruitCount=validInt(run.chestRecruitCount,0,100000) ? run.chestRecruitCount : 0;
   run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
   run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
   for(const e of run.enemies) e.slow=validNumber(e.slow,0,8) ? e.slow : 0;

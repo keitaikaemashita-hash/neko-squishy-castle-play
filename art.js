@@ -1,8 +1,8 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=12';
-import { backingFor, fitView, viewFor } from './viewport.js?v=12';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=12';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=13';
+import { backingFor, fitView, viewFor } from './viewport.js?v=13';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=13';
 
-import { CHEST_REACH, fieldChests } from './field-loot.js?v=12';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=13';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -626,15 +626,28 @@ function chestMarker(ctx,x,y,size,opened=false) {
   ctx.restore();
 }
 
-function fieldChestArt(ctx,chest,near,time,soft) {
+function fieldChestArt(ctx,chest,near,time,soft,waveTime) {
   const {x,y,opened}=chest;
   ctx.save();ctx.translate(x,y);
+  const age=waveTime-chest.start, fading=!opened&&chest.left<=CHEST_WARNING;
+  if(!soft&&age<.38)ctx.globalAlpha=.55+Math.max(0,age)*1.18;
+  if(!soft&&chest.left<.60)ctx.globalAlpha=Math.min(ctx.globalAlpha,.52+chest.left*.8);
   ctx.lineJoin='round';
   ctx.lineWidth=near?3:2;
   ellipse(ctx,0,4,near?42:35,near?18:16,opened?'#65545950':'#f7d57385',near?'#9b5f36':null);
   if(!opened){
     const wave=soft?0:Math.sin(time*3+x*.035)*2.5;
-    ellipse(ctx,0,-11,36,31,'#ffe48e58');
+    ellipse(ctx,0,-11,36,31,fading?'#f49b936d':'#ffe48e58');
+    if (fading){
+      ctx.lineWidth=3;
+      ctx.strokeStyle='#d27a56';
+      ctx.beginPath();
+      ctx.ellipse(0,4,38,17,0,-Math.PI/2,-Math.PI/2+TWO_PI*chest.left/CHEST_WARNING);
+      ctx.stroke();
+    } else if(age<1.0 && !soft){
+      const r=33+age*25;
+      ellipse(ctx,0,-6,r,17+age*11,null,'#ffec9d');
+    }
     ctx.translate(0,wave);
     box(ctx,-25,-22,50,34,8,'#9b592c','#533950');
     box(ctx,-25,-33,50,25,10,'#f5ae53','#59384b');
@@ -691,7 +704,15 @@ function mapDrawer(canvas) {
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
       enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
-    for(const chest of chests) chestMarker(ctx,mx(chest.x),my(chest.y),chest.opened?5:9,chest.opened);
+    for(const chest of chests) {
+      const x=mx(chest.x),y=my(chest.y);
+      const fresh=run.waveTime-chest.start<2;
+      if(!chest.opened && (fresh||chest.left<=CHEST_WARNING)){
+        ctx.lineWidth=2;
+        ellipse(ctx,x,y,12,10,null,fresh?'#a4edda':'#ff9e91');
+      }
+      chestMarker(ctx,x,y,chest.opened?5:9,chest.opened);
+    }
     star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
     if (run.waveTime >= 4 && !rallyActive(run)) for (const pin of patrolPins(run)) {
       const x = mx(pin.x), y = my(pin.y), visited = run.patrolMask & pin.bit;
@@ -864,7 +885,7 @@ export function renderer(canvas, invalidate, minimap) {
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
     const layers = [];
     for(const chest of chests) if(visible(chest.x,chest.y,68)) layers.push({
-      y:chest.y+3,draw:()=>fieldChestArt(ctx,chest,!chest.opened&&Math.hypot(run.player.x-chest.x,run.player.y-chest.y)<=CHEST_REACH,run.elapsed,soft),
+      y:chest.y+3,draw:()=>fieldChestArt(ctx,chest,!chest.opened&&Math.hypot(run.player.x-chest.x,run.player.y-chest.y)<=CHEST_REACH,run.elapsed,soft,run.waveTime),
     });
     if (visible(gx, gy, 185)) layers.push({ y: gy + 32, draw: () => {
       castleDetails(ctx,run,soft);
@@ -1023,7 +1044,7 @@ export function renderer(canvas, invalidate, minimap) {
     let nearestChest, chestDist=Infinity;
     for(const chest of chests){
       if(chest.opened||isOnscreen({x:chest.x,y:chest.y+23})) continue;
-      const dist=Math.hypot(chest.x-p.x,chest.y-p.y);
+      const dist=Math.hypot(chest.x-p.x,chest.y-p.y)+(chest.left<3?240:0);
       if(dist<chestDist){ nearestChest=chest;chestDist=dist; }
     }
     if(nearestChest) chestPointer(ctx,nearestChest,{cx,cy,w:view.width,h:view.height,scale:uiScale});

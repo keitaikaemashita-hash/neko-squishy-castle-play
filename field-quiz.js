@@ -1,4 +1,4 @@
-import { question, shuffle } from './worlds.js?v=12';
+import { question, shuffle } from './worlds.js?v=13';
 
 // Common first-year kanji, always shown in a phrase that fixes the reading.
 // The blank is either a kanji to read or its hiragana to convert.

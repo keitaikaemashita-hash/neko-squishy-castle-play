@@ -1,4 +1,4 @@
-import { materials, USES } from './treasure.js?v=12';
+import { materials, USES } from './treasure.js?v=13';
 
 const tau = 2*Math.PI;
 const cached=new Map();
