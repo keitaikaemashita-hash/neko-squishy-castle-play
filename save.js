@@ -1,11 +1,11 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=22';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=22';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, heroMaxHp } from './engine.js?v=25';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=25';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=22';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=22';
+import { cleanTreasure, treasureState } from './treasure.js?v=25';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=25';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=22';
-import { applyShopKit, cleanShop, shopState } from './shop.js?v=22';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=25';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=25';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({

@@ -1,9 +1,10 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=22';
-import { backingFor, fitView, viewFor } from './viewport.js?v=22';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=22';
+import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=25';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=25';
+import { backingFor, fitView, viewFor } from './viewport.js?v=25';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=25';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=22';
-import { SHOP_ITEMS } from './shop.js?v=22';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=25';
+import { SHOP_ITEMS } from './shop.js?v=25';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -1458,32 +1459,8 @@ export function renderer(canvas, invalidate, minimap) {
     // Several coins may land in the same tick. Render one shared yellow arrival pulse.
     if(recentArrival>=0)magnetAura(ctx,p.x,p.y-10,1-recentArrival,soft,true);
     if(recentBead>=0)magnetAura(ctx,p.x,p.y-23,1-recentBead,soft,true,120,true);
-    for(const spark of effects.sparks) if(visible(spark.x,spark.y,40)){
-      const t=Math.max(0,1-spark.life/.24);
-      const r=soft?8:8+t*20, x=spark.x,y=spark.y;
-      ctx.save();ctx.globalAlpha=Math.min(.88,spark.life*6);
-      if(Object.hasOwn(magicColors,spark.style)){
-        const [dark,light]=magicColors[spark.style];
-        ctx.lineWidth=2;
-        ellipse(ctx,x,y,r*.89,r*.58,null,spark.shell?'#91d7ef':light);
-        magicMark(ctx,spark.style,x,y,soft?7:11+(1-t)*5,dark,light);
-        if(!soft) for(let i=0;i<3;i++){
-          const a=i*TWO_PI/3-.75;
-          star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r,Math.max(1.5,4.5*(1-t)),light,dark,4);
-        }
-        ctx.restore();continue;
-      }
-      if(!soft){
-        ctx.lineWidth=2;
-        ellipse(ctx,x,y,r*1.10,r*.75,null,spark.shell?'#e7f9ff':spark.color);
-        for(let i=0;i<3;i++){
-          const a=i*TWO_PI/3-.35;
-          star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r,Math.max(2,5*(1-t)),spark.shell?'#aceeff':'#fff8ce','#8c5b83',4);
-        }
-      }
-      star(ctx,x,y,soft?5:11*(1-t)+3,'#fff8da',spark.shell?'#436b91':'#9a637e',4);
-      ctx.restore();
-    }
+    drawBattleMoments(ctx,effects,soft,visible);
+    for(const spark of effects.sparks)if(visible(spark.x,spark.y,54))drawLocalHit(ctx,spark,soft);
     if(effects.impact>0&&visible(gx,gy,180)){
       const t=Math.max(0,1-effects.impact/.27);
       ctx.save();ctx.globalAlpha=Math.min(.78,effects.impact*3.5);

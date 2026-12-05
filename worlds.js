@@ -1,4 +1,4 @@
-import { makeKanjiQuestion } from './kanji-quiz.js?v=22';
+import { makeKanjiQuestion } from './kanji-quiz.js?v=25';
 
 export const VIEW = { width: 780, height: 845 };
 export const FIELD = { width: 1620, height: 1680, gate: { x: 810, y: 840 } };

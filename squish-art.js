@@ -1,5 +1,5 @@
-import { materials, USES } from './treasure.js?v=22';
-import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=22';
+import { materials, USES } from './treasure.js?v=25';
+import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=25';
 
 const tau = 2*Math.PI;
 const cached=new Map();
@@ -365,7 +365,50 @@ function keepsakeFinish(ctx,kind,p,k,inputX,inputY) {
   }
   ctx.restore();
 }
-export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, twist=0, shine=0, prep=false, soft=false, touchPhase='idle', touchAge=0, touchX=0, touchY=0}={}) {
+// A localized lens follows the finger. Material changes its size, grain and rebound,
+// independently of the existing whole-body squash or the rare halo.
+function fingerImpression(ctx,img,path,figure,w,h,tx,ty,force,phase,age,soft){
+  if(force<.018)return;
+  const hard=figure.kind==='hard'||figure.kind==='wax';
+  const plush=figure.kind==='fur'||figure.kind==='foam';
+  const wet=figure.kind==='jelly'||['clear','lacquer','opal'].includes(figure.kind);
+  const inverse=ctx.getTransform().inverse();
+  const px=(tx+1)*w/2,py=(ty+1)*h/2;
+  const x=clamp(inverse.a*px+inverse.c*py+inverse.e,70,330);
+  const y=clamp(inverse.b*px+inverse.d*py+inverse.f,92,266);
+  const f=clamp(force,0,1)*(soft?.68:1);
+  const rx=(hard?24:plush?48:53)*(0.77+f*.28),ry=rx*(phase==='drag'?.57:.76);
+  ctx.save();ctx.clip(path);
+  const patch=new Path2D();
+  patch.ellipse(x,y,rx,ry,-.18,0,tau);
+  ctx.save();ctx.clip(patch);ctx.globalAlpha=f*(hard?.18:.34);
+  ctx.translate(x,y);
+  ctx.scale(1+f*(hard?.06:.23),1+f*(hard?.03:.15));
+  ctx.drawImage(img,-x,-y);
+  ctx.restore();
+  ctx.translate(x,y);ctx.rotate(-.18);ctx.scale(1,ry/rx);
+  const pit=ctx.createRadialGradient(-rx*.18,-rx*.27,1,0,0,rx);
+  pit.addColorStop(0,hard?'#5e3f7044':plush?'#56364569':'#59296372');
+  pit.addColorStop(.51,hard?'#613a504f':'#68405b48');
+  pit.addColorStop(.78,'#613c540c');pit.addColorStop(1,'#613c5400');
+  ctx.globalAlpha=f;dot(ctx,0,0,rx,rx,pit);
+  ctx.beginPath();ctx.ellipse(0,0,rx*.68,rx*.60,0,.18,Math.PI*.86);
+  ctx.strokeStyle=wet?'#fffdeed9':plush?'#fff1c786':'#fff4ddae';
+  ctx.lineWidth=hard?1.7:3.2;ctx.stroke();
+  if(plush){
+    for(let i=0;i<8;i++){
+      const a=i*.76,k=rx*(.64+(i%3)*.10);
+      const u=Math.cos(a),v=Math.sin(a);
+      line(ctx,[[u*k,v*k],[u*(k-9)-v*4,v*(k-9)+u*4]],i%2?'#fff2cc9b':'#61375c83',1.5);
+    }
+  }
+  if(wet&&phase==='release'&&!soft&&age<.30){
+    ctx.globalAlpha=f*Math.max(0,1-age/.30)*.6;
+    ctx.beginPath();ctx.arc(0,0,rx*(.65+age*2.8),.2,Math.PI*1.48);ctx.lineWidth=2;ctx.strokeStyle='#f7feff';ctx.stroke();
+  }
+  ctx.restore();
+}
+export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, twist=0, shine=0, prep=false, soft=false, touchPhase='idle', touchAge=0, touchX=0, touchY=0, pressure=0}={}) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height, mat=materials[figure.kind],c=figure.tint;
   const scale=Math.min(w/470,h/410);
   ctx.clearRect(0,0,w,h);
@@ -413,6 +456,7 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
       dx*24+side*(extra?43:29),tug*(extra?46:28)+rebound*33);
     ctx.translate(-200,-300);
     ctx.drawImage(img,0,0);
+    if(!tiny&&!prep&&pressure>.02)fingerImpression(ctx,img,p,figure,w,h,touchX,touchY,pressure,touchPhase,touchAge,soft);
     cracks(ctx,figure,p,wear);
     if(prep&&!gem){
       ctx.save();ctx.clip(p);

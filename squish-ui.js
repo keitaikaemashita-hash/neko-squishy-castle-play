@@ -1,8 +1,8 @@
-import { extraSquishSound } from './squish-sound-extra.js?v=22';
-import { glitterBurst } from './glitter-burst.js?v=22';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=22';
-import { inCastle } from './engine.js?v=22';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=22';
+import { extraSquishSound } from './squish-sound-extra.js?v=25';
+import { glitterBurst } from './glitter-burst.js?v=25';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=25';
+import { inCastle } from './engine.js?v=25';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=25';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop}) {
   const el=id=>document.getElementById(id);
@@ -187,10 +187,11 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     let swiped=false, gesture='', side=0, vertical=0, twist=0, reach=0, rise=0, rotation=0, soundAt=0, breakSound=false, accumulated=null, glitterShown=false;
     const soft=lessMotion();
     let pointX=0,pointY=0,dragAt=0,gestureAge=0,pulseAt=0,soundSerial=0;
-    let pressNumber=0,oldPressAt=-1000,premHold=false;
+    let pressNumber=0,oldPressAt=-1000,premHold=false, heldDepth=0, markDepth=0;
+    const creep={mochi:.27,jelly:.20,foam:.34,fur:.17,hard:.025,wax:.15}[figure.kind]??.20;
     const limits=v=>Math.max(-1,Math.min(1,v));
     function point(x,y) {
-      const rect=pad.getBoundingClientRect();
+      const rect=canvas.getBoundingClientRect();
       pointX=limits((x-rect.x)/Math.max(1,rect.width)*2-1);
       pointY=limits((y-rect.y)/Math.max(1,rect.height)*2-1);
     }
@@ -223,16 +224,25 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
           if(!premHold){premHold=true;word.textContent={clear:'ぷくっ…',lacquer:'とろぉ…',glitter:'きらきら…',glow:'ぽわぁ…',mirror:'すべる…',opal:'ゆらゆら…'}[figure.kind]??'むにぃ…';}
           if(now>=pulseAt&&age<5){play('pulse',0,.46+Math.min(.33,age*.10));pulseAt=now+380;}
         }
-        const deep=premium&&!swiped?1+Math.min(.37,Math.max(0,age-.12)*.27):1;
+        const deep=swiped?1:premium?1+Math.min(.37,Math.max(0,age-.12)*.27):
+          1+creep*(1-Math.exp(-Math.max(0,age-.075)*(figure.kind==='foam'?2.1:5.6)));
+        if(!premium&&!swiped&&!premHold&&age>.56){
+          premHold=true;
+          word.textContent={mochi:'むにぃ…',jelly:'ぷるぷる…',foam:'ゆっくり へこむ…',fur:'ふさぁ…',wax:'みしっ…',hard:'コツ…'}[figure.kind]??mat.verb;
+          play('settle',wear,.57);
+        }
         const jiggle=premium&&!soft&&!swiped?Math.sin(age*13)*Math.max(0,Math.min(.038,age*.033)):0;
         const goal=(swiped?mat.depth*(premium?.32:.20):mat.depth*deep)*(soft?.78:1)*warm+jiggle;
         nowDepth+=(goal-nowDepth)*(1-Math.exp(-mat.press*dt));
+        markDepth+=((swiped?Math.min(.29,Math.abs(side)*.26+Math.abs(vertical)*.22+Math.abs(twist)*.24):
+          Math.min(1,nowDepth/Math.max(.15,mat.depth)))-markDepth)*(1-Math.exp(-23*dt));
         reach+=(side-reach)*(1-Math.exp(-18*dt));
         rise+=(vertical-rise)*(1-Math.exp(-18*dt));
         rotation+=(twist-rotation)*(1-Math.exp(-20*dt));
       } else if (releaseAt>=0) {
-        nowDepth=releaseDepth(figure,(now-releaseAt)/1000,amount,soft);
         const age=(now-releaseAt)/1000;
+        nowDepth=releaseDepth(figure,age,amount,soft);
+        if(!premium&&heldDepth>0)nowDepth+=(heldDepth-mat.depth*amount)*Math.exp(-age*(figure.kind==='foam'?4.2:15));
         const settle=Math.exp(-age*(premium?4.6:7))*(soft?1:Math.cos(age*(premium?14:19)));
         reach=side*settle;rise=vertical*settle;rotation=twist*settle;
       }
@@ -244,7 +254,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       if(pad.dataset.gesture!==touchGesture)pad.dataset.gesture=touchGesture;
       word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':premium&&gestureAge<.32&&releaseAt>=0?String(Math.max(0,.8-gestureAge*2.5)):'0';
       drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t,
-        prep:broken&&t<0,soft,touchPhase,touchAge:gestureAge,touchX:pointX,touchY:pointY,swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
+        prep:broken&&t<0,soft,touchPhase,touchAge:gestureAge,touchX:pointX,touchY:pointY,pressure:broken?0:markDepth*(pointer!==null?1:Math.exp(-gestureAge*(figure.kind==='foam'?2.3:figure.kind==='mochi'?5.8:figure.kind==='wax'?5.3:9))),swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
         shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.abs(rotation)*.9+Math.max(0,nowDepth)*1.42)});
       if (t>=0&&t<1) glitterBurst(canvas.getContext('2d'),canvas.width,canvas.height,tier,t,soft,figure.kind);
       if (t>=.57&&accumulated&&!glitterShown) {
@@ -255,6 +265,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         el('glitter-label').textContent=glitterLabel(accumulated);
         const card=el('family-glitter');
         card.dataset.tier=next?.tier??'super';card.classList.add('glitter-earned');
+        card.querySelector('.glitter-icon').textContent='✦ +1';
         play('glitter',wear,.79);
       }
       if ((broken && t<1)||pointer!==null||(!broken && releaseAt>=0 && now-releaseAt<2200 && ((premium&&now-releaseAt<1060) || Math.abs(nowDepth)>.0006 || Math.abs(reach)+Math.abs(rise)+Math.abs(rotation)>.006))) raf=requestAnimationFrame(animate);
@@ -280,7 +291,8 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     const press=(id,x,y)=>{
       if(pointer!==null||breakAt>=0)return;
       pointer=id;origin=x;originY=y;drag=0;side=0;vertical=0;twist=0;reach=0;rise=0;rotation=0;swiped=false;gesture='';pressAt=performance.now();releaseAt=-1;
-      if(id==='keyboard'){pointX=0;pointY=0;} else if(premium)point(x,y);
+      if(id==='keyboard'){pointX=0;pointY=0;} else point(x,y);
+      heldDepth=0;markDepth=soft?.13:.25;
       dragAt=pressAt;pulseAt=pressAt+420;premHold=false;
       pressNumber=pressAt-oldPressAt<290?Math.min(4,pressNumber+1):1;oldPressAt=pressAt;
       word.textContent=premium&&pressNumber>1?'ぷにぷに！':mat.verb;
@@ -288,7 +300,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     };
     const lift=(commit)=>{
       if(pointer===null)return;
-      pointer=null;releaseAt=performance.now();
+      pointer=null;releaseAt=performance.now();heldDepth=nowDepth;
       const t=releaseAt-pressAt;
       amount= Math.max(Math.min(1.3,nowDepth/mat.depth),Math.min(1,.50+t/150));
       if(swiped){
@@ -332,7 +344,7 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     const move=e=>{
       if(pointer!==e.pointerId)return;
       const dx=e.clientX-origin,dy=e.clientY-originY;
-      if(premium) point(e.clientX,e.clientY);
+      point(e.clientX,e.clientY);
       if(!swiped&&Math.hypot(dx,dy)>11){
         swiped=true;dragAt=performance.now();
         if(Math.abs(dx)>Math.abs(dy)*1.65)gesture='horizontal';

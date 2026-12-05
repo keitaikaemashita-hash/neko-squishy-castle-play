@@ -1,24 +1,25 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=22';
+import { battleMoment } from './battle-feel.js?v=25';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=25';
 import {
   BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, bossAlertActive, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, chestGuardCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=22';
-import { renderer,paintShopPreview } from './art.js?v=22';
-import { shopRoom } from './shop-ui.js?v=22';
-import { applyShopKit } from './shop.js?v=22';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=22';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=22';
-import { drawSpecimen } from './squish-art.js?v=22';
-import { toyRoom } from './squish-ui.js?v=22';
-import { toyChestSound } from './squish-sound-extra.js?v=22';
-import { stagePlan } from './waves.js?v=22';
-import { worldPoint } from './viewport.js?v=22';
-import { audioMixer } from './audio.js?v=22';
-import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=22';
-import { fieldQuestion } from './field-quiz.js?v=22';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=22';
-import { kanjiPicture } from './kanji-picture.js?v=22';
+} from './engine.js?v=25';
+import { renderer,paintShopPreview } from './art.js?v=25';
+import { shopRoom } from './shop-ui.js?v=25';
+import { applyShopKit } from './shop.js?v=25';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=25';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=25';
+import { drawSpecimen } from './squish-art.js?v=25';
+import { toyRoom } from './squish-ui.js?v=25';
+import { toyChestSound } from './squish-sound-extra.js?v=25';
+import { stagePlan } from './waves.js?v=25';
+import { worldPoint } from './viewport.js?v=25';
+import { audioMixer } from './audio.js?v=25';
+import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=25';
+import { fieldQuestion } from './field-quiz.js?v=25';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=25';
+import { kanjiPicture } from './kanji-picture.js?v=25';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -743,7 +744,7 @@ function acceptReward() {
   save();
   return stashed;
 }
-function showReward(animate = true) {
+function showReward(animate = true, playSound = animate) {
   const stashed=acceptReward();
   const id = rewardId(run);
   const cleared = run.outcome === 'finish';
@@ -751,9 +752,11 @@ function showReward(animate = true) {
   const title = ending ? 'おしろに へいわが もどった！' : cleared ? 'おしろを まもった！' : 'なみを クリア！';
   const detail = ending ? 'もちおうと ぷるるんは、なかなおり。あたらしい チャレンジで、スクイーズを さがそう！' :
     id !== null ? toys[id].name + 'を みつけた！' : 'つぎの なみに そなえよう。';
-  if (animate) cue('clear');
-  const celebration='<div class="clear-stars" aria-hidden="true">' +
-    (halfMotion()?'✦ ★ ✦':'<span>✦</span><span>★</span><span>✦</span>') + '</div>';
+  if (playSound) cue('clear');
+  const calm=halfMotion()||!animate;
+  const celebration='<div class="victory-medal'+(calm?' calm':'')+(cleared?' stage':'')+'" aria-hidden="true"><div class="victory-medal-ring"></div>'+
+    '<div class="victory-pips"><i>✦</i><i>✧</i><i>★</i><i>✧</i><i>✦</i></div>'+
+    '<span class="victory-mark">'+(cleared?'♜':'★')+'</span></div>';
   openPanel('reward', heading(title, detail) + celebration + (id === null ? '' : '<canvas id="reward-art" class="reward-art" width="330" height="258" aria-hidden="true"></canvas>'+button('touch-keepsake','もらった スクイーズを さわる')) +
     button('reward-next', cleared ? ending ? 'チャレンジへ' : 'つぎの ばしょへ' : 'つぎの なみ', true) +
     (stashed?'<p class="reward-stash">たからコイン ＋'+stashed+'</p>':'')+
@@ -934,7 +937,8 @@ function frame(now) {
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
     const oldNear=nearbyChest(run), oldChestTime=oldNear&&Math.ceil(oldNear.left);
     const oldBoxes=fieldChests(run).filter(v=>!v.opened).length;
-    const before = { coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
+    fx.hitSignal=null;
+    const before = { bossDefeats:fx.bossDefeatSerial??0, coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
       pickups: run.pickups, gems:run.gemPickups??0, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0, magXp:run.magXp??0, bossAlert:bossAlertActive(run), tickSecond:Math.floor(run.elapsed),
       bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
@@ -993,12 +997,17 @@ function frame(now) {
         const total=[...(amount>0?['コイン ＋'+amount+'まい']:[]),...(xp>0?['ビーズ ＋'+xp]:[])];
         if(total.length)setText($('magnet-count'),total.join('　'));
         if(!run.drops.some(c=>c.magnet)&&!(run.beads??[]).some(b=>b.magnet)){
-          $('magnet-notice').classList.add('magnet-land');cue('magnet-land',.88,.16);
+          const sweepNotice=$('magnet-notice');
+          if(!sweepNotice.classList.contains('magnet-land')){
+            sweepNotice.classList.add('magnet-land');
+            battleMoment(fx,'magnet-land',run.player.x,run.player.y-12);cue('magnet-land',.88,.16);
+          }
         }else if(magnetArrival)cue('magnet-coin',Math.min(1,.70+((run.magArrival??0)-before.magArrival)*.08),.10);
       } else if(magnetArrival) cue('magnet-coin',.74,.12);
     }
     if(!$('magnet-notice').hidden&&(magnetNoticeRun!==run||run.elapsed>=magnetNoticeUntil))$('magnet-notice').hidden=true;
     if (before.level !== run.level) {
+      battleMoment(fx,'level',run.player.x,run.player.y-20);
       cue('level-beads');
       if(!halfMotion()){
         $('level').classList.add('level-up-pulse');
@@ -1008,38 +1017,43 @@ function frame(now) {
       if(before.beads===0&&run.area===0&&run.wave===0)toast('みずいろの ビーズで レベルアップ！',3.2);
       cue('xp-bead',Math.min(1,.66+((run.beadPickups??0)-before.beads)*.09),.095);
     }
-    if (before.bursts !== run.bursts) cue('burst');
+    const bossDefeated=(fx.bossDefeatSerial??0)!==before.bossDefeats;
+    if(bossDefeated){
+      cue('boss-defeat');bossShake(true);toast('おおボスを たおした！',3.25);
+    }else if (before.bursts !== run.bursts) cue('burst');
     else if (before.hits !== run.hits) {
-      const style=fx.lastHitStyle;
+      const {style,shell,boss}=fx.hitSignal??{style:fx.lastHitStyle};
       const sounds={scratch:'claw',fire:'flame',ice:'frost',lightning:'shock',wind:'gust',orbit:'orbit',barrier:'shield'};
-      cue(sounds[style]||'hit',.86,.13);
+      cue(shell?'armor-hit':sounds[style]||'hit',boss?.97:.87,.13);
     }
     if (run.heroFalls !== before.falls) {
       toast('もちおうを おしろで ひとやすみ！',3.5);cue('damage',.95,.23);save();
     } else if (Math.ceil(run.heroHp) < before.hero) cue('damage',.74,.23);
     if (run.hp < before.hp) cue('damage',1,.25);
     if (run.patrolMask !== before.patrol && run.patrolMask) cue('patrol');
-    if (!before.boss && run.bossSpawned) {
+    if (!bossDefeated && !before.boss && run.bossSpawned) {
       toast('おおきな ぷるるんが きた！',4);
+      const boss=run.enemies.find(enemy=>enemy.type==='boss');
+      if(boss)battleMoment(fx,'boss-entry',boss.x,boss.y-17);
       bossShake(true);cue('boss-arrive');
     }
     if (before.deposits !== run.deposits) {
       cue('bank',1,.22);
       if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
     } else if (before.pickups !== run.pickups && !magnetArrival) cue('coin',Math.min(1.2,.88+run.chain*.036),.11);
-    else if (before.kills !== run.kills) cue('pop',.78,.11);
+    else if (before.kills !== run.kills && !bossDefeated) cue('pop',.78,.11);
     if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
       toast('てきを たおした！ おしろへ もどろう', 5);
     }
-    if(collectedGems>0){
+    if(collectedGems>0&&!bossDefeated&&before.boss===run.bossSpawned){
       toast('ジェム ＋'+collectedGems+'こ！ おみせで つかえるよ。',4);
-      chirp([659,880,1175,1568],.075);
+      cue('gem-get',1,.14);
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
     if (magnetNew||magnetArrival||xpArrival||alert!==before.bossAlert||before.level!==run.level||run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
     needsDraw = true;
     if (run.outcome === 'lost') showLoss();
-    else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();
+    else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(true,!bossDefeated);
   }
   if (needsDraw && run && !$('battle').hidden) {
     painter.draw(run, fx, halfMotion(), down.size > 0);

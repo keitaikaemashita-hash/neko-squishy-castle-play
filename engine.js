@@ -1,8 +1,9 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=22';
+import { battleMoment, strongestHit } from './battle-feel.js?v=25';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=25';
 
-import { stagePlan, patternFor } from './waves.js?v=22';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=22';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=22';
+import { stagePlan, patternFor } from './waves.js?v=25';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=25';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=25';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -51,7 +52,7 @@ const TYPES = {
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], impact: 0, heroHit: 0, lastHitStyle: null });
+export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], hitSignal:null, bossDefeatSerial:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -319,7 +320,7 @@ export function depositCoins(run, fx) {
   run.maxHp += 9 * (after - before);
   run.hp = Math.min(run.maxHp, run.hp + Math.floor(amount * .59) + 9 * (after - before));
   coinFlight(fx, run.player, { x: gate.x, y: gate.y - 30 }, 'bank', Math.min(12, Math.max(4, Math.ceil(amount / 3))));
-  fx.rings.push({ x: gate.x, y: gate.y, radius: HOME_RADIUS, life: .55, color: '#ffd66b' });
+  battleMoment(fx,'bank',gate.x,gate.y);
   fx.labels.push({ x: gate.x, y: gate.y + 20, life: 1.25, text: 'おしろに ＋' + amount + (run.hp > hpBefore ? '　♥＋' + (run.hp - hpBefore) : '') });
   if (after > before) fx.labels.push({ x: gate.x, y: gate.y - 54, life: 1.3, text: 'まもりねこ ＋' + (after - before) + '！' });
   return true;
@@ -395,7 +396,7 @@ function nearest(run, origin, range, excluded) {
 const beamLife = {scratch:.23,fire:.27,lightning:.25,ice:.31,wind:.29,orbit:.28,barrier:.28,bolt:.26};
 function strike(run,fx,origin,enemy,damage,color,style) {
   fx.beams.push({x:origin.x,y:origin.y-9,tx:enemy.x,ty:enemy.y-4,life:beamLife[style]??.20,color,style});
-  hurt(run,fx,enemy,damage,color,true,style);
+  hurt(run,fx,enemy,damage,color,true,style,Math.atan2(enemy.y-origin.y,enemy.x-origin.x));
 }
 function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star') {
   const targeted = new Set();
@@ -406,12 +407,19 @@ function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star')
     strike(run,fx,origin,enemy,damage,color,style);
   }
 }
-function hurt(run, fx, enemy, damage, color, charge = true, style='star') {
+function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0) {
   // Advanced raid shields resist chip shots, not the auto burst or the quiz spell.
   const shell=enemy.rush && run.area>=2 && (enemy.elite||enemy.type==='boss') && charge && run.blessing<=0;
   enemy.hp -= shell?Math.max(1,Math.floor(damage*(run.trial===null?.84-(run.area-2)*.044:.67-(run.area-2)*.073))):damage;
   enemy.hit = .19;
-  if(fx.sparks.length<40) fx.sparks.push({x:enemy.x,y:enemy.y-12,life:.24,color,shell,style});
+  const big=enemy.type==='boss'||style==='burst'||style==='lightning';
+  const mark={x:enemy.x,y:enemy.y-12,life:big?.30:.235,span:big?.30:.235,color,shell,style,big,angle};
+  if(fx.sparks.length<24)fx.sparks.push(mark);
+  else if(big||shell){
+    const i=fx.sparks.findIndex(p=>!p.big&&!p.shell);
+    if(i>=0)fx.sparks.splice(i,1,mark);
+  }
+  fx.hitSignal=strongestHit(fx.hitSignal,style,shell,enemy.type==='boss',enemy.hp<=0);
   fx.lastHitStyle = style;
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
@@ -616,6 +624,7 @@ function collectBeads(run,fx,dt) {
       if(b.magnet)run.magXp=(run.magXp??0)+b.value;
       run.beadPickups=(run.beadPickups??0)+1;
       if(fx.coins.length<60)coinFlight(fx,b,run.player,b.magnet?'magnet-bead':'bead');
+      if(!b.magnet)battleMoment(fx,'bead',run.player.x,run.player.y-17);
       beads.splice(i,1);
     }
   }
@@ -635,7 +644,7 @@ function collectGems(run,fx,dt) {
     run.gemPickups=(run.gemPickups??0)+1;
     gems.splice(i,1);
     coinFlight(fx,gem,run.player,'gem');
-    fx.rings.push({x:gem.x,y:gem.y,radius:59,life:.52,color:'#efadff'});
+    battleMoment(fx,'gem',run.player.x,run.player.y-10);
     fx.labels.push({x:gem.x,y:gem.y-28,text:'ジェム ＋1',life:1.18});
   }
 }
@@ -643,6 +652,7 @@ function defeat(run, fx, enemy, color, charge = true) {
   run.enemies.splice(run.enemies.indexOf(enemy), 1);
   run.kills++;
   const jumbo = enemy.type === 'boss';
+  if(jumbo){fx.bossDefeatSerial=(fx.bossDefeatSerial??0)+1;battleMoment(fx,'boss-defeat',enemy.x,enemy.y-16);}
   dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
   if(dropsGem(run.gemSeed??run.rng,enemy)){
     const gems=run.gemDrops??=[];
@@ -655,7 +665,7 @@ function defeat(run, fx, enemy, color, charge = true) {
   run.chainUntil = run.elapsed + CHAIN_TIME;
   const chainBonus = run.chain % 5 === 0 ? Math.min(6, run.chain / 5 + 1) : 0;
   if (chainBonus && run.chain%MAGNET_MILESTONE!==0) fx.labels.push({ x: enemy.x, y: enemy.y, life: .9, text: run.chain + 'れんさ ＋' + chainBonus });
-  fx.motes.push({ x: enemy.x, y: enemy.y, life: .50, color, jumbo });
+  if(fx.motes.length<22||jumbo)fx.motes.push({x:enemy.x,y:enemy.y,life:.50,color,jumbo});
   const amount = (isOpening(run, enemy.id - 1) ? 1 : TYPES[enemy.type].coins) + Number(run.trial === 2) + chainBonus + (enemy.elite ? 7 : 0);
   const spot = dropSpot(run, enemy);
   const sweep=run.chain%MAGNET_MILESTONE===0;
@@ -786,7 +796,7 @@ export function tick(run, fx, dt) {
         run.magArrival=(run.magArrival??0)+1;
         run.magValue=(run.magValue??0)+coin.value;
         if(fx.coins.length<60)coinFlight(fx,coin,run.player,'magnet');
-      }else coinFlight(fx,coin,run.player,'pick');
+      }else{coinFlight(fx,coin,run.player,'pick');battleMoment(fx,'coin',run.player.x,run.player.y-7);}
       run.drops.splice(index,1);
     }
   }
@@ -796,6 +806,7 @@ export function tick(run, fx, dt) {
   fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
   fx.taps = fx.taps.filter(effect => (effect.life -= dt) > 0);
   fx.sparks = fx.sparks.filter(effect => (effect.life -= dt) > 0);
+  fx.moments = (fx.moments??[]).filter(effect => (effect.life -= dt) > 0);
   fx.beams = fx.beams.filter(effect => (effect.life -= dt) > 0);
   fx.motes = fx.motes.filter(effect => (effect.life -= dt) > 0);
   fx.rings = fx.rings.filter(effect => (effect.life -= dt) > 0);

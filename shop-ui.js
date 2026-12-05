@@ -1,6 +1,6 @@
-import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=22';
-import { specimens,TREASURE_COST } from './treasure.js?v=22';
-import { drawSpecimen } from './squish-art.js?v=22';
+import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=25';
+import { specimens,TREASURE_COST } from './treasure.js?v=25';
+import { drawSpecimen } from './squish-art.js?v=25';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},

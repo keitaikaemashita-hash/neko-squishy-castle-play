@@ -1,6 +1,6 @@
-import { inCastle } from './engine.js?v=22';
-import { worlds } from './worlds.js?v=22';
-import { gachaDesigns, rewardDesign } from './toy-designs.js?v=22';
+import { inCastle } from './engine.js?v=25';
+import { worlds } from './worlds.js?v=25';
+import { gachaDesigns, rewardDesign } from './toy-designs.js?v=25';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },
