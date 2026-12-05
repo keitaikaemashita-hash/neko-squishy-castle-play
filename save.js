@@ -1,13 +1,15 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=13';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=13';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=14';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=14';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=13';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=13';
+import { cleanTreasure, treasureState } from './treasure.js?v=14';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=14';
+
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=14';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
-  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, run: null, treasure: treasureState(),
-  settings: { math: 'auto', kanji: 25, sound: true, bgm: true, motion: 'system' },
+  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(),
+  settings: { math: 'auto', kanji: DEFAULT_KANJI_RATE, kanjiGrade: 'mixed', sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
 const validInt = (value, min, max) => Number.isInteger(value) && validNumber(value, min, max);
@@ -105,11 +107,13 @@ export function readProfile(storage) {
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
+      if (validInt(source.toyQuestionCount, 0, 1000000)) profile.toyQuestionCount = source.toyQuestionCount;
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
       if (validRun(source.run)) profile.run = upgradeHero(upgradeArena(source.run));
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
-      if ([0, 25, 50].includes(cfg?.kanji)) profile.settings.kanji = cfg.kanji;
+      if ([0, 50, 75, 100].includes(cfg?.kanji) || (cfg?.kanji === 25 && 'kanjiGrade' in cfg)) profile.settings.kanji = cfg.kanji;
+      if (cfg?.kanjiGrade === '1') profile.settings.kanjiGrade = '1';
       if (typeof cfg?.sound === 'boolean') profile.settings.sound = cfg.sound;
       if (typeof cfg?.bgm === 'boolean') profile.settings.bgm = cfg.bgm;
       if (['system', 'soft'].includes(cfg?.motion)) profile.settings.motion = cfg.motion;

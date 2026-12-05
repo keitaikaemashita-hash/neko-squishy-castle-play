@@ -1,3 +1,5 @@
+import { makeKanjiQuestion } from './kanji-quiz.js?v=14';
+
 export const VIEW = { width: 780, height: 845 };
 export const FIELD = { width: 1620, height: 1680, gate: { x: 810, y: 840 } };
 export function cameraFor(player, view = VIEW) {
@@ -37,17 +39,6 @@ export const toys = worlds.flatMap((world, area) => [0, 1, 2].map(wave => ({
 }))));
 export const legacyToys = [0, 3, 6, 9, 12, 15];
 
-const kanji = [
-  ['<b>山</b> に のぼる', 'やま', 'かわ', 'そら'], ['<b>川</b> を わたる', 'かわ', 'やま', 'いけ'],
-  ['<b>木</b> に のぼる', 'き', 'はな', 'みず'], ['<b>火</b> が つく', 'ひ', 'つき', 'いし'],
-  ['<b>水</b> を のむ', 'みず', 'ひ', 'くさ'], ['<b>月</b> が でる', 'つき', 'ほし', 'ひ'],
-  ['<b>犬</b> が はしる', 'いぬ', 'ねこ', 'とり'], ['<b>空</b> を みる', 'そら', 'うみ', 'やま'],
-  ['<b>雨</b> が ふる', 'あめ', 'ゆき', 'くも'], ['<b>花</b> が さく', 'はな', 'き', 'くさ'],
-  ['<b>口</b> を あける', 'くち', 'め', 'みみ'], ['<b>手</b> を あらう', 'て', 'あし', 'くち'],
-  ['<b>足</b> で ける', 'あし', 'て', 'みみ'], ['<b>目</b> を とじる', 'め', 'くち', 'て'],
-  ['<b>耳</b> で きく', 'みみ', 'め', 'はな'], ['<b>石</b> を ひろう', 'いし', 'つち', 'き'],
-  ['<b>田</b> に イネを うえる', 'た', 'やま', 'かわ'], ['<b>虫</b> が とぶ', 'むし', 'いぬ', 'とり'],
-];
 export function shuffle(items, rng) {
   for (let i = items.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
@@ -55,11 +46,10 @@ export function shuffle(items, rng) {
   }
   return items;
 }
-export function question(kind, settings, area, rng = Math.random) {
+export function question(kind, settings, area, rng = Math.random, kanjiContext = {}) {
   const int = (min, max) => min + Math.floor(rng() * (max - min + 1));
   if (kind === 'rush-kanji' || kind === 'chest-kanji' || ((kind === 'friend' || kind === 'castle') && rng() < settings.kanji / 100)) {
-    const [label, correct, ...wrong] = kanji[int(0, kanji.length - 1)];
-    return { label, correct, options: shuffle([correct, ...wrong], rng), kind: 'kanji' };
+    return makeKanjiQuestion({ grade: settings.kanjiGrade === '1' ? 1 : undefined, rng, ...kanjiContext });
   }
   const max = settings.math === 'auto' ? (area < 2 ? 10 : 20) : Number(settings.math);
   const subtract = rng() < .5;

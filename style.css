@@ -482,3 +482,24 @@ dialog[data-mode="squish-room"] #toy-status{font-size:clamp(11px,2vw,15px)}
   .chest-wallet-head strong{font-size:15px}
 }
 .chest-guarantee{color:#683845;background:#fff0b7;border:1px solid #d3a36b;border-radius:10px;text-align:center;padding:5px 8px;font-size:13px}
+
+/* Picture and sentence hints remain optional, with the answer available only on a second tap. */
+.quiz-help{display:grid;gap:7px}
+.quiz-help>[hidden],.hint-body>[hidden]{display:none}
+#quiz-hint{justify-self:center;min-height:44px;border-color:#aa7441;background:#fff0bf}
+.hint-card{border:2px solid #d0a575;background:#fff5de;display:grid;grid-template-columns:minmax(86px,auto) minmax(0,1fr);gap:12px;align-items:center;padding:10px;border-radius:16px;text-align:left}
+.hint-picture{min-width:86px;min-height:70px;padding:6px;display:grid;place-items:center;white-space:nowrap;font-size:clamp(25px,5vw,39px);background:#fff;border-radius:12px;line-height:1.12;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
+.hint-body{min-width:0;display:grid;gap:5px}
+.hint-body strong{color:#765031;font-size:clamp(12px,2.5vw,16px)}
+.hint-body p{line-height:1.5;margin:0;overflow-wrap:anywhere;font-weight:750}
+.hint-blank{display:inline-block;color:#743356;background:#fae0eb;border-radius:5px;padding:0 .28em}
+#hint-answer{min-height:44px;padding:4px 8px;justify-self:start;font-size:13px}
+.hint-body .hint-caption{font-size:clamp(12px,2.5vw,15px);font-weight:650;color:#6a4847}
+.hint-body .hint-word{font-size:24px;color:#743356}
+.hint-word rt{font-size:13px}
+dialog[data-mode="quiz"] .question:has(b){font-size:clamp(18px,3.6vw,29px);line-height:1.5}
+dialog[data-mode="quiz"] .question b{white-space:nowrap;border-bottom:2px solid #b87696}
+@media(max-width:420px){.hint-card{grid-template-columns:70px minmax(0,1fr);gap:8px;padding:7px}.hint-picture{min-width:70px;min-height:60px}}
+@media(max-height:500px) and (orientation:landscape){.hint-card{padding-block:5px}.hint-picture{min-height:45px}.hint-body{gap:1px}}
+.hint-picture.hint-scene{padding:0;background:transparent}
+.hint-scene svg{display:block;width:clamp(70px,15vw,120px);height:auto;max-width:100%}

@@ -1,6 +1,6 @@
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=13';
-import { inCastle } from './engine.js?v=13';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=13';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=14';
+import { inCastle } from './engine.js?v=14';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=14';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady}) {
   const el=id=>document.getElementById(id);

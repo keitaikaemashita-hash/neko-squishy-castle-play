@@ -1,19 +1,21 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=13';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=14';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=13';
-import { renderer } from './art.js?v=13';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=13';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=13';
-import { drawSpecimen } from './squish-art.js?v=13';
-import { toyRoom } from './squish-ui.js?v=13';
-import { stagePlan } from './waves.js?v=13';
-import { worldPoint } from './viewport.js?v=13';
-import { audioMixer } from './audio.js?v=13';
-import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=13';
-import { fieldQuestion } from './field-quiz.js?v=13';
+} from './engine.js?v=14';
+import { renderer } from './art.js?v=14';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=14';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=14';
+import { drawSpecimen } from './squish-art.js?v=14';
+import { toyRoom } from './squish-ui.js?v=14';
+import { stagePlan } from './waves.js?v=14';
+import { worldPoint } from './viewport.js?v=14';
+import { audioMixer } from './audio.js?v=14';
+import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=14';
+import { fieldQuestion } from './field-quiz.js?v=14';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=14';
+import { kanjiPicture } from './kanji-picture.js?v=14';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -25,6 +27,25 @@ let run = profile.run;
 let fx = emptyEffects();
 let mode = 'title';
 let activeQuiz = null;
+const recentWords = [];
+let sharedKanjiCount = 0;
+const fieldsByRun = new WeakMap();
+function rememberKanji(quiz) {
+  if (quiz.kind !== 'kanji') return;
+  recentWords.push(quiz.word);
+  if (recentWords.length > 12) recentWords.shift();
+}
+function regularQuiz(kind, area, rng = Math.random) {
+  return question(kind, profile.settings, area, rng, {
+    grade: gradeAt(sharedKanjiCount, profile.settings.kanjiGrade),
+    direction: sharedKanjiCount % 2 === 0 ? 'reading' : 'kanji',
+    seen: recentWords,
+  });
+}
+function rememberRegularQuiz(quiz) {
+  rememberKanji(quiz);
+  if (quiz.kind === 'kanji') sharedKanjiCount++;
+}
 let pendingTap = null;
 let skippedChest = null;
 const FIELD_CHEST_TOUCH = 57, FIELD_CHEST_REENTER = 88;
@@ -304,7 +325,8 @@ function settings(before) {
   const cfg = profile.settings;
   openPanel('settings', heading('せってい') + '<div class="settings">' +
     '<label>さんすう<select id="math">' + options([['auto','ステージに あわせる'],['10','こたえが 10 まで'],['20','こたえが 20 まで']], cfg.math) + '</select></label>' +
-    '<label>ラッシュ・たからばこの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'ときどき'],[50,'はんぶん']], cfg.kanji) + '</select></label>' +
+    '<label>ラッシュ・たからばこの かんじ<select id="kanji">' + options([[0,'ださない'],[25,'すくなめ'],[50,'はんぶん'],[75,'おおめ'],[100,'かんじだけ']], cfg.kanji) + '</select></label>' +
+    '<label>かんじの レベル<select id="kanji-grade">' + options([['mixed','1ねんせい と 2ねんせい'],['1','1ねんせい だけ']], cfg.kanjiGrade) + '</select></label>' +
     '<label>こうかおん<select id="sound">' + options([['false','ならさない'],['true','ならす']], cfg.sound) + '</select></label>' +
     '<label>BGM<select id="bgm">' + options([['false','ならさない'],['true','ならす']], cfg.bgm) + '</select></label>' +
     '<label>うごきの えんしゅつ<select id="motion">' + options([['system','iPadの せっていに あわせる'],['soft','ひかえめ']], cfg.motion) + '</select></label>' +
@@ -312,6 +334,7 @@ function settings(before) {
     '<div class="row-actions settings-actions">' + button('settings-back', 'もどる', true) + button('settings-new-story','はじめから') + '</div>');
   $('math').onchange = event => { cfg.math = event.target.value; save(); };
   $('kanji').onchange = event => { cfg.kanji = Number(event.target.value); save(); };
+  $('kanji-grade').onchange = event => { cfg.kanjiGrade = event.target.value; save(); };
   $('sound').onchange = event => { cfg.sound = event.target.value === 'true'; audioReady(); save(); };
   $('bgm').onchange = event => { cfg.bgm = event.target.value === 'true'; audioReady(); save(); };
   $('motion').onchange = event => { cfg.motion = event.target.value; save(); };
@@ -378,9 +401,9 @@ function showLoss() {
 function ask(key) {
   const allowed = key === 'continue' ? mode === 'lost' : key==='study' && mode==='play' && run.study>=STUDY_CHARGE;
   if (!allowed) return;
-  const kanjiEvery = profile.settings.kanji ? 100 / profile.settings.kanji : 0;
-  const kind = key === 'study' ? (kanjiEvery && run.studyCount % kanjiEvery === 1 ? 'rush-kanji' : 'rush-math') : key;
-  const quiz = question(kind, profile.settings, run.area);
+  const kind = key === 'study' ? (kanjiAt(run.studyCount, profile.settings.kanji) ? 'rush-kanji' : 'rush-math') : key;
+  const quiz = regularQuiz(kind, run.area);
+  rememberRegularQuiz(quiz);
   activeQuiz = { key, quiz };
   const reward = key === 'continue' ? 'おしろを げんきに' : 'まほうラッシュ！';
   renderQuiz(reward,quiz);
@@ -394,18 +417,18 @@ function askChest(source,before,count=1) {
 }
 function nextToyQuestion() {
   const pending=activeQuiz;
-  const kanjiEvery=profile.settings.kanji ? Math.max(1,Math.round(100/profile.settings.kanji)) : 0;
-  const kind=kanjiEvery && (profile.treasure.opened+pending.answered)%kanjiEvery===1 ? 'chest-kanji' : 'chest-math';
+  const kind = kanjiAt(profile.toyQuestionCount + pending.answered, profile.settings.kanji) ? 'chest-kanji' : 'chest-math';
   const rng=()=>{
     pending.seed=(Math.imul(pending.seed,1664525)+1013904223)>>>0;
     return pending.seed/4294967296;
   };
   let quiz;
   for(let i=0;i<32;i++){
-    quiz=question(kind,profile.settings,run?.area??profile.unlocked,rng);
+    quiz=regularQuiz(kind,run?.area??profile.unlocked,rng);
     if(!pending.seen.has(quiz.label)) break;
   }
   pending.seen.add(quiz.label);
+  rememberRegularQuiz(quiz);
   pending.quiz=quiz;
   renderQuiz(pending.count===10?'10こぶんの カギ':'たからばこの カギ',quiz,true,pending.count===10?pending.answered:null);
 }
@@ -413,7 +436,15 @@ function askFieldChest(chest=null) {
   if(mode!=='play'||!run||run.outcome!=='play')return;
   const here=nearbyChest(run);
   if(!here || (chest && here.id!==chest.id))return;
-  const quiz = fieldQuestion(run.area,run.wave,here.id,profile.settings);
+  if (!fieldsByRun.has(run)) fieldsByRun.set(run,new Map());
+  const questions=fieldsByRun.get(run);
+  const quizKey=run.wave+':'+here.id+':'+profile.settings.kanjiGrade;
+  if (!questions.has(quizKey)) {
+    const next=fieldQuestion(run.area,run.wave,here.id,profile.settings,Math.random,recentWords);
+    questions.set(quizKey,next);
+    rememberKanji(next);
+  }
+  const quiz=questions.get(quizKey);
   const {tx,ty}=run.player;
   const onward=Math.hypot(tx-here.x,ty-here.y)>=FIELD_CHEST_REENTER ? {x:tx,y:ty} : null;
   activeQuiz={key:'field',quiz,chest:here.id,onward};
@@ -450,17 +481,40 @@ function quizQuestion(quiz) {
     '</span></span>';
   return '<p class="question dot-question" aria-label="'+quiz.label+'">'+operand(quiz.left,'first')+' <span>'+quiz.op+'</span> '+operand(quiz.right,'second')+' <span>＝</span> <span>？</span></p>';
 }
+function hintCard(quiz) {
+  if (!quiz.hint) return '';
+  const {example,alt}=quiz.hint;
+  return '<div class="quiz-help"><button type="button" id="quiz-hint" class="button quiet" aria-controls="hint-card" aria-expanded="false">💡 ヒントを みる</button>'+
+    '<div id="hint-card" class="hint-card" hidden>'+kanjiPicture(quiz)+
+    '<div class="hint-body"><strong>えを みて かんがえよう</strong>'+
+    '<p>'+example.replace('□','<span class="hint-blank">？</span>')+'</p>'+
+    '<p class="hint-caption">'+alt+'</p>'+
+    '<button type="button" id="hint-answer" class="button quiet" aria-controls="hint-word" aria-expanded="false">ことばを たしかめる</button>'+
+    '<p id="hint-word" class="hint-word" hidden><ruby>'+quiz.word+'<rt>'+quiz.kana+'</rt></ruby></p></div></div></div>';
+}
+function showHint() {
+  $('hint-card').hidden=false;
+  $('quiz-hint').setAttribute('aria-expanded','true');
+  $('quiz-hint').hidden=true;
+}
 function renderQuiz(reward,quiz,bigKey=false,batchProgress=null) {
   openPanel('quiz', heading(reward,
     quiz.prompt || (quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね')) +
     (batchProgress===null?'':'<div class="batch-quiz-status"><strong id="batch-question">'+(batchProgress+1)+' / '+BATCH_QUESTIONS+' もんめ</strong>'+
     '<progress max="'+BATCH_QUESTIONS+'" value="'+batchProgress+'" aria-label="せいかいした かず"></progress></div>') +
-    (bigKey&&batchProgress===null?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
+    (bigKey&&batchProgress===null&&!quiz.hint?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
     quizQuestion(quiz)+'<div class="answers">' +
     quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
-    '</div><p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', activeQuiz?.key==='chest'?'やめる（コインは へらない）':'あとで'));
+    '</div>'+hintCard(quiz)+'<p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', activeQuiz?.key==='chest'?'やめる（コインは へらない）':'あとで'));
   for (const choice of panel.querySelectorAll('[data-answer]')) {
     choice.onclick = () => answer(choice, quiz.options[Number(choice.dataset.answer)], quiz);
+  }
+  if(quiz.hint) {
+    on('quiz-hint', () => { showHint(); $('hint-answer').focus({preventScroll:true}); });
+    on('hint-answer', () => {
+      $('hint-word').hidden=false;
+      $('hint-answer').setAttribute('aria-expanded','true');
+    });
   }
   on('quiz-back', leaveQuiz);
 }
@@ -480,8 +534,9 @@ function answer(choice, text, quiz) {
   if (text !== quiz.correct) {
     cue('wrong');
     choice.disabled = true;
-    $('feedback').textContent = 'おしい！ もういちど。';
-    panel.querySelector('[data-answer]:not([disabled])')?.focus();
+    $('feedback').textContent = quiz.hint ? 'おしい！ ヒントを みて もういちど。' : 'おしい！ もういちど。';
+    if (quiz.hint && $('hint-card').hidden) showHint();
+    panel.querySelector('[data-answer]:not([disabled])')?.focus({preventScroll:true});
     return;
   }
   const { key, source, before, chest } = activeQuiz;
@@ -510,6 +565,7 @@ function answer(choice, text, quiz) {
       const figures=openChestBatch(profile,run,source,10);
       if(!figures){toyUI.returnToChest(before);return;}
       profile.correct+=BATCH_QUESTIONS;
+      profile.toyQuestionCount+=BATCH_QUESTIONS;
       save();
       cue('roulette');
       showToyBatch(figures,before);
@@ -519,6 +575,7 @@ function answer(choice, text, quiz) {
     const figure=openChest(profile,run,source);
     if(!figure){toyUI.returnToChest(before);return;}
     profile.correct++;
+    profile.toyQuestionCount++;
     save();audioReady();chirp([349,523,659,784,1175],.043);
     toyUI.reveal(figure,before);
     return;
