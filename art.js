@@ -1,8 +1,8 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=16';
-import { backingFor, fitView, viewFor } from './viewport.js?v=16';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=16';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=18';
+import { backingFor, fitView, viewFor } from './viewport.js?v=18';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=18';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=16';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=18';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -176,6 +176,84 @@ function coin(ctx, x, y, width, time) {
   ellipse(ctx, x, y - 2, width * squish, width, '#ffd773', '#9e633a');
   ellipse(ctx, x, y - 2, width * .59 * squish, width * .64, '#ffeaa8', '#e5a750');
 }
+// XP looks like glass, not gold: a blue rim, pale inset, and a white lens glint.
+function xpBead(ctx,x,y,r,time=0,soft=false,shadow=true) {
+  const phase=soft?0:time*4+x*.11;
+  const w=r*(soft?1:.93+.07*Math.cos(phase));
+  const z=soft?0:Math.sin(phase)*1.2;
+  ctx.save();
+  if(shadow) ellipse(ctx,x,y+4,r*.99,r*.31,'#264f673a');
+  const cy=y-3+z;
+  const glass=ctx.createRadialGradient(x-w*.34,cy-r*.55,1,x,cy,r*1.16);
+  glass.addColorStop(0,'#ffffff');glass.addColorStop(.29,'#e2feff');
+  glass.addColorStop(.63,'#a7edf6');glass.addColorStop(.86,'#69bedb');glass.addColorStop(1,'#397aa5');
+  ctx.lineWidth=Math.max(1.1,r*.17);
+  ellipse(ctx,x,cy,w,r,glass,'#236082');
+  ctx.lineWidth=1;
+  ellipse(ctx,x,cy,w*.68,r*.68,'#ecfdff35','#edfbffca');
+  ellipse(ctx,x-w*.31,cy-r*.41,r*.31,r*.14,'#ffffff');
+  ellipse(ctx,x+w*.44,cy+r*.37,r*.13,r*.11,'#e7ffff');
+  if(!soft&&Math.sin(phase*.51)>.86) star(ctx,x-w*.43,cy-r*.48,r*.37,'#ffffff',null,4);
+  ctx.restore();
+}
+function magnetTrail(ctx,x,y,tx,ty,soft,edge=false) {
+  const dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy);
+  if(d<1) return;
+  const axisX=dx/d,axisY=dy/d;
+  const length=(edge?34:Math.min(68,19+d*.19))*(soft?.6:1);
+  const sx=x-axisX*length,sy=y-axisY*length, bend=(soft?0:Math.min(27,10+d*.06))*(slotFor(x,y)%2?1:-1);
+  ctx.save();
+  ctx.lineCap='round';
+  const paint=ctx.createLinearGradient(sx,sy,x,y);
+  paint.addColorStop(0,'#ffe37e00');paint.addColorStop(.5,'#ffac466b');paint.addColorStop(1,'#fff6af');
+  for(const [w,c] of [[soft?3:9,'#f9ad5270'],[soft?1.8:4,paint]]){
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo((sx+x)/2+axisY*bend,(sy+y)/2-axisX*bend,x,y);
+    ctx.lineWidth=w;ctx.strokeStyle=c;ctx.stroke();
+  }
+  if(!soft){
+    star(ctx,x+axisY*8,y-axisX*8,6,'#fff8c4',null,4);
+    ellipse(ctx,sx+axisY*bend*.45,sy-axisX*bend*.45,2.6,2.6,'#ffd279');
+  }
+  ctx.restore();
+}
+const slotFor=(x,y)=>Math.round(x*.033+y*.018);
+function magnetAura(ctx,x,y,progress,soft,arrived=false,radius=120) {
+  const t=Math.max(0,Math.min(1,progress));
+  const r=soft?(arrived?40:70):arrived?31+t*94:Math.min(143,Math.max(88,radius))*(1-t*.54);
+  const n=soft?3:arrived?8:10;
+  const fade=(arrived?.86:.82)*(1-t*.91);
+  ctx.save();
+  ctx.globalAlpha=fade;
+  const glow=ctx.createRadialGradient(x,y,1,x,y,r*1.20);
+  glow.addColorStop(0,'#fff4ba73');glow.addColorStop(.62,'#ffdd5b41');glow.addColorStop(1,'#ffe77500');
+  ellipse(ctx,x,y,r*1.18,r*.84,glow);
+  ctx.lineCap='round';
+  for(let i=0;i<n;i++){
+    const a=i*TWO_PI/n-(soft?0:t*1.55);
+    ctx.beginPath();ctx.ellipse(x,y,r,r*.59,0,a,a+TWO_PI/n*.65);
+    ctx.lineWidth=soft?2.0:4.7-t*2;ctx.strokeStyle=i%2?'#fff4a9':'#e7a33e';ctx.stroke();
+    const cos=Math.cos(a),sin=Math.sin(a);
+    star(ctx,x+cos*r,y+sin*r*.59,(soft?4:8+i%3*2)*(1-t*.4),'#fff9c3','#b9793b',4);
+  }
+  if(arrived&&!soft){
+    ctx.globalAlpha=fade*.8;ctx.lineWidth=3;
+    ellipse(ctx,x,y,r*.69,r*.40,null,'#fff6ba');
+  }
+  ctx.restore();
+}
+function edgeMagnet(ctx,drop,p,frame,soft) {
+  const {cx,cy,w,h}=frame;
+  const dx=drop.x-p.x,dy=drop.y-p.y;
+  const left=cx+24,right=cx+w-24,top=cy+30,bottom=cy+h-34;
+  const tx=dx>0?(right-p.x)/dx:dx<0?(left-p.x)/dx:Infinity;
+  const ty=dy>0?(bottom-p.y)/dy:dy<0?(top-p.y)/dy:Infinity;
+  const t=Math.max(0,Math.min(tx,ty));
+  if(!Number.isFinite(t)) return;
+  const x=p.x+dx*t,y=p.y+dy*t;
+  magnetTrail(ctx,x,y,p.x,p.y,soft,true);
+  if(soft)star(ctx,x,y,7,'#fff2ae','#b97634',4);
+  else coin(ctx,x,y,7,drop.x*.035+drop.y*.012);
+}
 function scenery(ctx, area, width = 600, height = 650) {
   const world = worlds[area];
   ctx.fillStyle = tone(ctx, world.sky, world.lawn, 0, 155);
@@ -316,6 +394,11 @@ function spriteEnemy(ctx, atlas, enemy, time, soft, area) {
 }
 function drawBurst(ctx, effects, soft) {
   for (const ring of effects.rings) {
+    if(ring.style==='magnet'){
+      const span=ring.duration||.66;
+      magnetAura(ctx,ring.x,ring.y-21,Math.max(0,1-ring.life/span),soft,false,ring.radius);
+      continue;
+    }
     const big = ring.style === 'burst';
     const progress = Math.max(0,Math.min(1,1-ring.life/(big ? .84 : .55)));
     const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2.5) + 4;
@@ -548,7 +631,8 @@ function defenseGround(ctx, area) {
 
 function flight(ctx, part, player, soft) {
   const bank = part.style === 'bank', spill = part.style === 'spill', stationaryTarget = bank || spill;
-  const time = 1 - part.life / part.duration;
+  const bead=part.style==='bead', magnet=part.style==='magnet';
+  const time = Math.max(0,Math.min(1,1-part.life/part.duration));
   const t = time ** (bank ? 1.05 : 1.65);
   const tx = stationaryTarget ? part.tx : player.x, ty = stationaryTarget ? part.ty : player.y - 17;
   const bend = soft ? 0 : Math.sin(time * Math.PI);
@@ -557,11 +641,13 @@ function flight(ctx, part, player, soft) {
   const y = part.y + (ty - part.y) * t - bend * (bank ? 62 + part.i * 4 : 27);
   ctx.save();
   ctx.globalAlpha = Math.min(1, part.life * 9);
+  if (magnet) magnetTrail(ctx,x,y,tx,ty,soft);
   if (!soft) {
-    ellipse(ctx, x - (tx - part.x) * .10, y + 9, 8, 8, '#ffdf7d92');
-    star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bank ? 11 : 8, '#fff3b5', null, 4);
+    ellipse(ctx, x - (tx - part.x) * .10, y + 9, bead?5:8, bead?5:8, bead?'#a3eff682':'#ffdf7d92');
+    star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bead?5:bank?11:8, bead?'#e5feff':'#fff3b5', null, 4);
   }
-  coin(ctx, x, y, bank ? 11 : 9, soft ? 0 : 1.5 * time + part.i);
+  if(bead) xpBead(ctx,x,y,8,0,soft,false);
+  else coin(ctx, x, y, magnet?10:bank?11:9, soft ? 0 : 1.5 * time + part.i);
   ctx.restore();
 }
 
@@ -927,7 +1013,21 @@ export function renderer(canvas, invalidate, minimap) {
     };
     for(const pin of pins) if(isOnscreen(pin))
       patrolGlow(ctx,pin,run.elapsed,Boolean(run.patrolMask&pin.bit),soft);
-    for (const drop of run.drops) if (drop.age >= (drop.landing || 0) && visible(drop.x, drop.y, 20)) coin(ctx,drop.x,drop.y,drop.value > 1 ? 13 : 10,soft ? 0 : run.elapsed);
+    let offscreenPull=0,styledPull=0;
+    for (const drop of run.drops) {
+      if (!drop.magnet && drop.age < (drop.landing || 0)) continue;
+      if (visible(drop.x,drop.y,drop.magnet?-9:20)) {
+        if(drop.magnet&&styledPull++<(soft?12:30)) magnetTrail(ctx,drop.x,drop.y,run.player.x,run.player.y,soft);
+        coin(ctx,drop.x,drop.y,drop.value > 1 ? 13 : 10,soft ? 0 : run.elapsed);
+      } else if(drop.magnet&&offscreenPull++<(soft?3:6)) {
+        edgeMagnet(ctx,drop,run.player,{cx,cy,w:view.width,h:view.height},soft);
+      }
+    }
+    for (const bead of run.beads??[]) if(visible(bead.x,bead.y,19)) {
+      const r=bead.value>=10?12:bead.value>=4?11:9.2;
+      if(bead.pulled&&!soft)ellipse(ctx,bead.x,bead.y,15,13,'#b8f5ff5c');
+      xpBead(ctx,bead.x,bead.y,r,run.elapsed,soft);
+    }
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
       y: enemy.y, draw: () => {
         if (spritesReady) spriteEnemy(ctx,atlas,enemy,run.elapsed,soft,run.area);
@@ -996,7 +1096,13 @@ export function renderer(canvas, invalidate, minimap) {
     } });
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
     for(const shot of effects.beams) if(visible(shot.x,shot.y,170)||visible(shot.tx,shot.ty,170)) drawShot(ctx,shot,soft);
-    for (const part of effects.coins) flight(ctx, part, p, soft);
+    let recentArrival=-1;
+    for (const part of effects.coins) {
+      flight(ctx, part, p, soft);
+      if(part.style==='magnet') recentArrival=Math.max(recentArrival,part.life/(part.duration||.29));
+    }
+    // Several coins may land in the same tick. Render one shared yellow arrival pulse.
+    if(recentArrival>=0)magnetAura(ctx,p.x,p.y-10,1-recentArrival,soft,true);
     for(const spark of effects.sparks) if(visible(spark.x,spark.y,40)){
       const t=Math.max(0,1-spark.life/.24);
       const r=soft?8:8+t*20, x=spark.x,y=spark.y;

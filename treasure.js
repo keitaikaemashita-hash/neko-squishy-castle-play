@@ -1,5 +1,5 @@
-import { inCastle } from './engine.js?v=16';
-import { worlds } from './worlds.js?v=16';
+import { inCastle } from './engine.js?v=18';
+import { worlds } from './worlds.js?v=18';
 
 export const materials = {
   mochi: { name:'もちもち', verb:'むにっ', description:'深くへこんで、もちっと戻る。', depth:.46, press:22, release:8, bounce:.053 },

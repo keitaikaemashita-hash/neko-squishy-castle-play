@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="16">
+<meta name="game-revision" content="18">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=16">
+<link rel="stylesheet" href="./style.css?v=18">
 </head>
 <body>
 <main id="game-shell">
@@ -37,9 +37,10 @@
       <button type="button" id="castle-home" class="return" aria-label="おしろに もどって コインを いれる">⌂ おしろへ</button>
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
       <span id="chain" class="chain" hidden></span>
+      <div id="magnet-notice" class="magnet-notice" hidden role="status"><span class="magnet-icon" aria-hidden="true">✦</span><div><strong id="magnet-title"></strong><small id="magnet-count"></small></div></div>
     </div>
     <header class="hud">
-      <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><meter id="xp" min="0" max="14" value="0" aria-label="けいけんち"></meter></span></div>
+      <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><progress id="xp" max="14" value="0" aria-label="ビーズで たまる けいけんち"></progress></span></div>
       <div class="heart-status"><span aria-hidden="true" class="heart">♥</span><meter id="hp" min="0" max="100" value="100" aria-label="おしろの げんき"></meter><strong id="hp-label"></strong><span class="hero-meter"><span aria-hidden="true">🐾</span><meter id="hero-hp" min="0" max="54" value="54" aria-label="もちおうの げんき"></meter></span></div>
       <div class="money"><span class="wallet"><small>もちもの</small><strong id="cargo">0</strong></span><span class="wallet"><small>おしろ</small><strong id="coins">0</strong></span></div>
     </header>
@@ -60,6 +61,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=16"></script>
+<script type="module" src="./game.js?v=18"></script>
 </body>
 </html>

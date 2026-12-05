@@ -1,4 +1,4 @@
-import { FIELD } from './worlds.js?v=16';
+import { FIELD } from './worlds.js?v=18';
 
 // Skills are additive. No skill selection is required during combat.
 export const ATTACKS = Object.freeze({
@@ -16,80 +16,77 @@ export const ESCORT_RECRUIT_CAP = 2;
 const keys = Object.keys(ATTACKS);
 const layouts = new Map();
 const cache = new WeakMap();
-const stride = 7;
-const rest = 4;
-const openDisplay = 6;
-const initial = [
-  [[-230,155],[255,139],[-215,-250],[203,-288]],
-  [[-324,110],[310,204],[-266,-271],[251,-258],[28,348]],
-  [[-303,174],[340,181],[-224,-303],[299,-210],[20,341]],
+const legacyStride=7;
+const legacyCount=wave=>wave===0?4:5;
+const firstTwo=2;
+const routeIdStart=70000;
+const blockSize=4;
+const openDisplay=6;
+const schedule = [
+  [[0,29],[0,32],[14,30]],
+  [[0,29],[0,32],[11,30],[23,31]],
+  [[0,29],[0,32],[10,30],[22,32]],
 ];
-const countOf=wave=>initial[wave].length;
-const lifetime=lane=>29 + (lane%4)*3;
+const period = [44,46,46];
+const bearings = [6,2,0,4]; // Opposite directions for the first pair, then the other axis.
+const radii = [502,598,689,571,652,526,710,615];
 export const CHEST_WARNING=8;
+
 function layout(run) {
   const stamp=run.area+':'+run.wave+':'+(run.trial??'s');
   if(layouts.has(stamp))return layouts.get(stamp);
-  const raw=initial[run.wave], size=raw.length;
-  const rotation=((run.area+(run.trial===null?0:run.trial+1))%4)*Math.PI/2;
-  const c=Math.round(Math.cos(rotation)),s=Math.round(Math.sin(rotation));
-  const spots=raw.map(([x,y],id)=>({id,x:FIELD.gate.x+x*c-y*s,y:FIELD.gate.y+x*s+y*c}));
+  const rotation=(run.area*2+run.wave+(run.trial===null?0:(run.trial??0)+1))%8;
   const route=(lane,round)=>{
-    if (round===0 && lane<size) return spots[lane];
-    // Routes cover inside, middle and outside rings. A lane's next box is
-    // always on another side, including when the previous box was opened early.
-    const offset=(lane*5+round*5+run.wave*3)%stride;
-    const a=rotation+offset*2*Math.PI/stride+(lane-3)*.085;
-    const r=[250,313,376,439,502,565,628][(lane+run.wave)%stride];
-    let point;
-    for(const gap of [0,.32,-.32,.56,-.56]){
-      point={id:lane+round*stride,x:Math.round(FIELD.gate.x+Math.cos(a+gap)*r),y:Math.round(FIELD.gate.y+Math.sin(a+gap)*r)};
-      if(spots.every(p=>Math.hypot(p.x-point.x,p.y-point.y)>=67)) break;
-    }
-    return point;
+    const octant=(rotation+bearings[lane]+round*3)%8;
+    const a=octant*Math.PI/4;
+    // Alternate rings out toward the edges; stay in bounds when a map is rotated.
+    // Adjacent octants are always far apart even when different waves overlap.
+    const r=radii[(round*3+lane*2+run.area+run.wave)%radii.length];
+    const id=round===0&&lane<firstTwo?lane:routeIdStart+round*blockSize+lane;
+    return {id,x:Math.round(FIELD.gate.x+Math.cos(a)*r),y:Math.round(FIELD.gate.y+Math.sin(a)*r)};
   };
-  const response={size,route};
+  const response={route,lanes:schedule[run.wave],cycle:period[run.wave]};
   layouts.set(stamp,response);
   return response;
 }
-
 export function normalizeFieldClaims(run) {
   const claims={};
-  const size=countOf(run.wave), time=Math.max(0,run.waveTime??0), raw=run.fieldClaims;
-  for (const [key,value] of Object.entries(raw??{})) {
+  const t=Math.max(0,run.waveTime??0),raw=run.fieldClaims,lanes=schedule[run.wave],cycle=period[run.wave];
+  for(const [key,value] of Object.entries(raw??{})){
     const id=Number(key);
-    if(Number.isInteger(id)&&id>=0&&id<70000&&id%stride<size+2&&Number.isFinite(value)&&value>=0&&value<=time+.01)
-      claims[id]=value;
+    if(!Number.isInteger(id)||id<0||!Number.isFinite(value)||value<0||value>t+.01)continue;
+    if(id<routeIdStart){
+      if(id%legacyStride<legacyCount(run.wave)+2)claims[id]=value;
+    } else {
+      const lane=(id-routeIdStart)%blockSize, round=Math.floor((id-routeIdStart)/blockSize);
+      const slot=lanes[lane];
+      if(!slot||(!round&&lane<firstTwo))continue;
+      const start=round*cycle+slot[0];
+      if(value>=start&&value<start+slot[1])claims[id]=value;
+    }
   }
-  // Initial boxes opened in v12 didn't store an opening instant. Preserve
-  // the opening rather than refilling an old box. Treat it as an early visit.
-  for(let lane=0;lane<size;lane++) if((run.fieldOpened&(1<<lane)) && claims[lane]===undefined)
-    claims[lane]=Math.min(time,10);
+  // Keep old opened boxes as history, not as extra rewards after migration.
+  for(let lane=0;lane<legacyCount(run.wave);lane++)if((run.fieldOpened&(1<<lane))&&claims[lane]===undefined)
+    claims[lane]=Math.min(t,10);
   return claims;
 }
 
 export function fieldChests(run) {
-  const t=Math.max(0,run.waveTime??0), claims=run.fieldClaims;
+  const t=Math.max(0,run.waveTime??0),claims=run.fieldClaims;
   const old=cache.get(run);
   if(old&&old.t===t&&old.claims===claims&&old.wave===run.wave&&old.bits===run.fieldOpened)return old.value;
-  const {size,route}=layout(run), value=[];
-  for(let lane=0;lane<size+2;lane++){
-    let start=lane<size?0:10+(lane-size)*6;
-    const duration=lifetime(lane);
-    let round=0;
-    while(start<=t){
-      const id=lane+round*stride;
-      const legacy=round===0&&lane<size&&(run.fieldOpened&(1<<lane));
-      const claim=claims?.[id]??(legacy?Math.min(10,t):undefined);
-      const claimed=Number.isFinite(claim)&&claim>=start&&claim<start+duration;
-      const until=claimed?Math.min(start+duration,claim+openDisplay):start+duration;
-      if(t<until){
-        value.push({...route(lane,round),opened:claimed,start,until,left:until-t});
-        break;
-      }
-      if(t<until+rest)break;
-      start=until+rest;round++;
-    }
+  const {route,lanes,cycle}=layout(run), value=[];
+  for(let lane=0;lane<lanes.length;lane++){
+    const [offset,duration]=lanes[lane], round=Math.floor((t-offset)/cycle);
+    if(round<0)continue;
+    const start=round*cycle+offset;
+    if(t>=start+duration)continue;
+    const point=route(lane,round);
+    const legacy=round===0&&lane<firstTwo&&(run.fieldOpened&(1<<lane));
+    const claim=claims?.[point.id]??(legacy?Math.min(10,t):undefined);
+    const opened=Number.isFinite(claim)&&claim>=start&&claim<start+duration;
+    const until=opened?Math.min(start+duration,claim+openDisplay):start+duration;
+    if(t<until)value.push({...point,opened,start,until,left:until-t});
   }
   cache.set(run,{t,claims,wave:run.wave,bits:run.fieldOpened,value});
   return value;
@@ -123,7 +120,7 @@ export function unlockFieldChest(run,id,rng=Math.random) {
   const chest=fieldChests(run).find(p=>p.id===id);
   if(run.outcome!=='play'||!chest||chest.opened||Math.hypot(chest.x-run.player.x,chest.y-run.player.y)>CHEST_REACH) return null;
   run.fieldClaims={...normalizeFieldClaims(run),[id]:run.waveTime};
-  if(id<countOf(run.wave))run.fieldOpened=(run.fieldOpened??0)|(1<<id);
+  if(id<firstTwo)run.fieldOpened=(run.fieldOpened??0)|(1<<id);
   const technique=grantTechnique(run,rng);
   const coins=technique?0:14;
   run.coins+=coins;

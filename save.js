@@ -1,10 +1,10 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=16';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=16';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=18';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=18';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=16';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=16';
+import { cleanTreasure, treasureState } from './treasure.js?v=18';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=18';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=16';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=18';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -44,6 +44,18 @@ function upgradeHero(run) {
   run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
   run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
   for(const e of run.enemies) e.slow=validNumber(e.slow,0,8) ? e.slow : 0;
+  return run;
+}
+function upgradeGroundLoot(run) {
+  for(const key of ['magCalls','magArrival','magValue','beadPickups'])
+    run[key]=validInt(run[key],0,1000000)?run[key]:0;
+  run.beads=Array.isArray(run.beads)?run.beads.slice(0,168).filter(b=>validPoint(b)&&validInt(b.value,1,1000000)&&validNumber(b.age,0,86400)).map(b=>({
+    x:b.x,y:b.y,value:b.value,age:b.age,...(b.pulled===true?{pulled:true}:{})
+  })):[];
+  for(const coin of run.drops){
+    if(coin.magnet===true)coin.magDelay=validNumber(coin.magDelay,0,1)?coin.magDelay:0;
+    else {delete coin.magnet;delete coin.magDelay;}
+  }
   return run;
 }
 function upgradeArena(run) {
@@ -96,7 +108,7 @@ function validRun(run) {
       ['jelly', 'dash', 'guard', 'twin', 'mini', 'boss'].includes(enemy.type) &&
       ['id', 'hp', 'max', 'radius', 'speed', 'attackAt', 'hit', 'stage', 'cue']
         .every(key => validNumber(enemy[key], -2, 86410))) &&
-    validItems(run.drops, coin => validPoint(coin) && validInt(coin.value, 1, 100) && validNumber(coin.age, 0, 86400));
+    validItems(run.drops, coin => validPoint(coin) && validInt(coin.value, 1, 1000000) && validNumber(coin.age, 0, 86400));
 }
 export function readProfile(storage) {
   const profile = createProfile();
@@ -109,7 +121,7 @@ export function readProfile(storage) {
       profile.treasure = cleanTreasure(source.treasure);
       if (validInt(source.toyQuestionCount, 0, 1000000)) profile.toyQuestionCount = source.toyQuestionCount;
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
-      if (validRun(source.run)) profile.run = upgradeHero(upgradeArena(source.run));
+      if (validRun(source.run)) profile.run = upgradeGroundLoot(upgradeHero(upgradeArena(source.run)));
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 50, 75, 100].includes(cfg?.kanji) || (cfg?.kanji === 25 && 'kanjiGrade' in cfg)) profile.settings.kanji = cfg.kanji;

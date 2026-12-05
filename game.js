@@ -1,21 +1,21 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=16';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=18';
 import {
-  BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
+  BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=16';
-import { renderer } from './art.js?v=16';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=16';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=16';
-import { drawSpecimen } from './squish-art.js?v=16';
-import { toyRoom } from './squish-ui.js?v=16';
-import { stagePlan } from './waves.js?v=16';
-import { worldPoint } from './viewport.js?v=16';
-import { audioMixer } from './audio.js?v=16';
-import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=16';
-import { fieldQuestion } from './field-quiz.js?v=16';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=16';
-import { kanjiPicture } from './kanji-picture.js?v=16';
+} from './engine.js?v=18';
+import { renderer } from './art.js?v=18';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=18';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=18';
+import { drawSpecimen } from './squish-art.js?v=18';
+import { toyRoom } from './squish-ui.js?v=18';
+import { stagePlan } from './waves.js?v=18';
+import { worldPoint } from './viewport.js?v=18';
+import { audioMixer } from './audio.js?v=18';
+import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=18';
+import { fieldQuestion } from './field-quiz.js?v=18';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=18';
+import { kanjiPicture } from './kanji-picture.js?v=18';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -55,6 +55,7 @@ const { chirp, cue } = audio;
 let lastFrame = 0;
 let lag = 0;
 let bannerUntil = 0;
+let magnetNoticeRun=null, magnetNoticeUntil=0, magnetBase=0;
 let lastSave = 0;
 let saveAvailable = true;
 let needsDraw = true;
@@ -121,6 +122,7 @@ function readout() {
   setText($('level'), 'Lv ' + run.level);
   $('xp').max = goal || 1;
   $('xp').value = goal ? run.xp : 1;
+  $('xp').setAttribute('aria-valuetext',goal?run.xp+' / '+goal:'さいこう レベル');
   const studyReady = run.study >= STUDY_CHARGE;
   $('study').disabled = mode !== 'play' || !studyReady;
   $('study').classList.toggle('ready', studyReady);
@@ -130,7 +132,10 @@ function readout() {
   $('burst-meter').value = bursting ? BURST_CHARGE : run.charge;
   setText($('burst-charge'), bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE);
   $('chain').hidden = run.chain < 2;
-  setText($('chain'), run.chain + ' れんさ');
+  const toward=run.chain%MAGNET_MILESTONE;
+  $('chain').classList.toggle('chain-near',toward>=40);
+  setText($('chain'),run.chain+' れんさ'+(toward>=25?'　◉ あと '+(MAGNET_MILESTONE-toward):''));
+  $('chain').setAttribute('aria-label',run.chain+' れんさ。コインが あつまるまで あと '+(MAGNET_MILESTONE-toward)+' れんさ');
   const cargoHint=$('cargo-warning');
   const needsReturn=run.patrolMask===3&&!run.patrolReady;
   cargoHint.hidden=home||mode!=='play'||(run.cargo<DELIVERY_HINT&&!needsReturn);
@@ -844,7 +849,8 @@ function frame(now) {
     const oldBoxes=fieldChests(run).filter(v=>!v.opened).length;
     const before = { coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
-      pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
+      pickups: run.pickups, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0,
+      bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
       rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
     while (lag >= 1 / 60 && run.outcome === 'play') {
@@ -872,7 +878,38 @@ function frame(now) {
     if (before.spawned<stagePlan(run).build && run.spawned===stagePlan(run).build) {
       toast('ひとやすみ。ほしや たからばこを さがそう！',4.8);
     }
-    if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
+    const magnetNew=(run.magCalls??0)!==before.mags;
+    const magnetArrival=(run.magArrival??0)!==before.magArrival;
+    if(magnetNew){
+      const notice=$('magnet-notice');
+      magnetNoticeRun=run;magnetNoticeUntil=run.elapsed+2.35;magnetBase=before.magValue;
+      notice.hidden=false;notice.classList.remove('magnet-land');notice.classList.toggle('magnet-calm',halfMotion());
+      setText($('magnet-title'),Math.max(MAGNET_MILESTONE,Math.floor(run.chain/MAGNET_MILESTONE)*MAGNET_MILESTONE)+'れんさ！');
+      setText($('magnet-count'),'コインが あつまる！');
+      cue('magnet-start',1,.16);
+    }
+    if(magnetArrival){
+      if(magnetNoticeRun===run){
+        magnetNoticeUntil=Math.max(magnetNoticeUntil,run.elapsed+1.20);
+        $('magnet-notice').hidden=false;
+        const amount=(run.magValue??0)-magnetBase;
+        if(amount>0)setText($('magnet-count'),'コイン ＋'+amount+'まい');
+        if(!run.drops.some(c=>c.magnet)){
+          $('magnet-notice').classList.add('magnet-land');cue('magnet-land',.88,.16);
+        }else cue('magnet-coin',Math.min(1,.70+((run.magArrival??0)-before.magArrival)*.08),.10);
+      } else cue('magnet-coin',.74,.12);
+    }
+    if(!$('magnet-notice').hidden&&(magnetNoticeRun!==run||run.elapsed>=magnetNoticeUntil))$('magnet-notice').hidden=true;
+    if (before.level !== run.level) {
+      cue('level-beads');
+      if(!halfMotion()){
+        $('level').classList.add('level-up-pulse');
+        $('level').addEventListener('animationend',()=> $('level').classList.remove('level-up-pulse'),{once:true});
+      }
+    } else if((run.beadPickups??0)!==before.beads) {
+      if(before.beads===0&&run.area===0&&run.wave===0)toast('みずいろの ビーズで レベルアップ！',3.2);
+      cue('xp-bead',Math.min(1,.66+((run.beadPickups??0)-before.beads)*.09),.095);
+    }
     if (before.bursts !== run.bursts) cue('burst');
     else if (before.hits !== run.hits) {
       const style=fx.lastHitStyle;
@@ -891,13 +928,13 @@ function frame(now) {
     if (before.deposits !== run.deposits) {
       cue('bank',1,.22);
       if (before.deposits === 0) toast('コインを いれた！ ながおしで つよくしよう', 4);
-    } else if (before.pickups !== run.pickups) cue('coin',Math.min(1.2,.88+run.chain*.036),.11);
+    } else if (before.pickups !== run.pickups && !magnetArrival) cue('coin',Math.min(1.2,.88+run.chain*.036),.11);
     else if (before.kills !== run.kills) cue('pop',.78,.11);
     if (!before.cleared && !inCastle(run.player) && run.spawned >= tally(run) && !run.enemies.length) {
       toast('てきを たおした！ おしろへ もどろう', 5);
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
-    if (run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
+    if (magnetNew||magnetArrival||before.level!==run.level||run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
     needsDraw = true;
     if (run.outcome === 'lost') showLoss();
     else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();

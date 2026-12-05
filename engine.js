@@ -1,7 +1,7 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=16';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=18';
 
-import { stagePlan, patternFor } from './waves.js?v=16';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=16';
+import { stagePlan, patternFor } from './waves.js?v=18';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=18';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -22,6 +22,9 @@ export const STUDY_CHARGE = 8;
 export const MAX_LEVEL = 12;
 export const xpGoal = level => level >= MAX_LEVEL ? 0 : 9 + level * 5;
 const CHAIN_TIME = 3.4;
+export const MAGNET_MILESTONE = 50;
+const MAX_BEADS = 168;
+const MAX_COINS = 390;
 const TYPES = {
   jelly: { speed: 69, hp: 10, damage: 3, radius: 21, coins: 2 },
   dash: { speed: 104, hp: 8, damage: 3, radius: 16, coins: 2 },
@@ -55,6 +58,7 @@ export function newRun(area, trial = null, seed = Date.now()) {
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
     arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, patrolReady:false, rallyUntil:0, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
+    magCalls:0, magArrival:0, magValue:0, beadPickups:0, beads:[],
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
   };
@@ -79,6 +83,8 @@ export function nextWave(run) {
   run.chainUntil = 0;
   run.bossSpawned = false;
   run.drops = [];
+  // This stage keeps its arena between waves; uncollected XP remains on the same ground.
+  run.beads ??= [];
   run.player = position();
   run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * .33));
   run.outcome = 'play';
@@ -263,7 +269,7 @@ export function friendSpot(index, guard = false) {
 }
 function coinFlight(fx, from, to, style, count = 1) {
   for (let i = 0; i < count; i++) {
-    const life = style === 'bank' ? .48 + i * .032 : style === 'spill' ? .30 : .34;
+    const life = style === 'bank' ? .48 + i * .032 : style === 'spill' ? .30 : style === 'magnet' ? .29 : style === 'bead' ? .37 : .34;
     fx.coins.push({ x: from.x, y: from.y, tx: to.x, ty: to.y, style, i, life, duration: life });
   }
   if (fx.coins.length > 64) fx.coins.splice(0, fx.coins.length - 64);
@@ -517,23 +523,75 @@ function dropSpot(run, enemy) {
     y: clamp(gate.y + Math.sin(angle) * reach + (random(run) - .5) * 26, 36, height - 36),
   };
 }
+// Merge only when a crowded field reaches its drawing budget; keep every
+// reward's value and preserve the remaining floor positions.
+function nearestFloor(items,p,skip=()=>false) {
+  let best=null,min=Infinity;
+  for(const item of items) if(!skip(item)){
+    const d=distance(item,p);
+    if(d<min){min=d;best=item;}
+  }
+  return best;
+}
+function dropBead(run,enemy,value) {
+  const beads=run.beads??=[];
+  const p={x:clamp(enemy.x,24,width-24),y:clamp(enemy.y,36,height-36),value,age:0};
+  if(beads.length<MAX_BEADS) beads.push(p);
+  else (nearestFloor(beads,p,b=>b.pulled)||nearestFloor(beads,p)).value+=value;
+}
+function addFloorCoin(run,coin) {
+  if(run.drops.length<MAX_COINS)run.drops.push(coin);
+  else (nearestFloor(run.drops,coin,c=>c.magnet)||nearestFloor(run.drops,coin)).value+=coin.value;
+}
+function triggerMagnet(run,fx) {
+  run.magCalls=(run.magCalls??0)+1;
+  // The triggering kill's drop is now on the floor and enters this exact sweep.
+  // Preserve prior waves of in-flight coins and do not reset their delay.
+  for(const coin of run.drops) if(!coin.magnet){
+    coin.magnet=true;
+    coin.magDelay=.11+Math.min(.22,distance(coin,run.player)*.00016);
+  }
+  const {x,y}=run.player;
+  fx.rings.push({x,y,radius:285,life:.66,color:'#fff19d',style:'magnet'});
+}
+function collectBeads(run,fx,dt) {
+  const beads=run.beads??=[];
+  let xp=0;
+  for(let i=beads.length-1;i>=0;i--){
+    const b=beads[i];
+    b.age=Math.min(86400,b.age+dt);
+    if(b.age<.11)continue;
+    const near=run.blessing>0?188:169, gap=distance(b,run.player);
+    if(gap<near)b.pulled=true;
+    if(b.pulled)move(b,run.player.x,run.player.y,526,dt);
+    if(distance(b,run.player)<44){
+      xp+=b.value;
+      run.beadPickups=(run.beadPickups??0)+1;
+      if(fx.coins.length<60)coinFlight(fx,b,run.player,'bead');
+      beads.splice(i,1);
+    }
+  }
+  if(xp>0)earnXp(run,fx,xp);
+}
 function defeat(run, fx, enemy, color, charge = true) {
   run.enemies.splice(run.enemies.indexOf(enemy), 1);
   run.kills++;
   const jumbo = enemy.type === 'boss';
-  earnXp(run, fx, jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
+  dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
   if (enemy.type !== 'mini') run.study = Math.min(STUDY_CHARGE, run.study + (enemy.elite ? 3 : 1));
   if (charge) run.charge = Math.min(BURST_CHARGE, run.charge + (jumbo ? 4 : 1));
   run.chain = run.elapsed < run.chainUntil ? run.chain + 1 : 1;
   run.chainUntil = run.elapsed + CHAIN_TIME;
   const chainBonus = run.chain % 5 === 0 ? Math.min(6, run.chain / 5 + 1) : 0;
-  if (chainBonus) fx.labels.push({ x: enemy.x, y: enemy.y, life: .9, text: run.chain + 'れんさ ＋' + chainBonus });
+  if (chainBonus && run.chain%MAGNET_MILESTONE!==0) fx.labels.push({ x: enemy.x, y: enemy.y, life: .9, text: run.chain + 'れんさ ＋' + chainBonus });
   fx.motes.push({ x: enemy.x, y: enemy.y, life: .50, color, jumbo });
   const amount = (isOpening(run, enemy.id - 1) ? 1 : TYPES[enemy.type].coins) + Number(run.trial === 2) + chainBonus + (enemy.elite ? 7 : 0);
   const spot = dropSpot(run, enemy);
-  run.drops.push({ ...spot, value: amount, age: 0, landing: .30 });
-  coinFlight(fx, enemy, spot, 'spill', amount >= 8 ? 3 : 1);
-  if (run.drops.length > 350) run.drops.shift();
+  const sweep=run.chain%MAGNET_MILESTONE===0;
+  const start=sweep?{x:clamp(enemy.x,24,width-24),y:clamp(enemy.y,36,height-36)}:spot;
+  addFloorCoin(run,{...start,value:amount,age:0,landing:.30});
+  if(sweep) triggerMagnet(run,fx);
+  else coinFlight(fx, enemy, spot, 'spill', amount >= 8 ? 3 : 1);
   if (enemy.type === 'twin') {
     for (const offset of [-17, 17]) spawn(run, 'mini', enemy.x + offset, enemy.y - 19);
   }
@@ -628,19 +686,30 @@ export function tick(run, fx, dt) {
   }
   for (let index = run.drops.length - 1; index >= 0; index--) {
     const coin = run.drops[index];
-    coin.age += dt;
-    if (coin.age < (coin.landing || 0)) continue;
-    if (coin.age > 42) { run.drops.splice(index, 1); continue; }
-    const gap = distance(coin, run.player);
-    const magnet = inCastle(run.player) ? (run.blessing > 0 ? 105 : 60) : (run.chain >= 5 || run.blessing > 0 ? 156 : 97);
-    if (gap < magnet || coin.pulled) move(coin, run.player.x, run.player.y, 570, dt);
-    if (distance(coin, run.player) < 45) {
-      run.cargo += coin.value;
+    coin.age=Math.min(86400,coin.age+dt);
+    const gap=distance(coin,run.player);
+    if(coin.magnet){
+      coin.magDelay=Math.max(0,(coin.magDelay??0)-dt);
+      if(coin.magDelay>0)continue;
+      move(coin,run.player.x,run.player.y,Math.max(645,gap*.92),dt);
+    } else {
+      if(coin.age<(coin.landing||0))continue;
+      if(coin.age>42){run.drops.splice(index,1);continue;}
+      const near=inCastle(run.player)?(run.blessing>0?105:60):(run.chain>=5||run.blessing>0?156:97);
+      if(gap<near||coin.pulled)move(coin,run.player.x,run.player.y,570,dt);
+    }
+    if(distance(coin,run.player)<45){
+      run.cargo+=coin.value;
       run.pickups++;
-      coinFlight(fx, { x: coin.x, y: coin.y }, run.player, 'pick');
-      run.drops.splice(index, 1);
+      if(coin.magnet){
+        run.magArrival=(run.magArrival??0)+1;
+        run.magValue=(run.magValue??0)+coin.value;
+        if(fx.coins.length<60)coinFlight(fx,coin,run.player,'magnet');
+      }else coinFlight(fx,coin,run.player,'pick');
+      run.drops.splice(index,1);
     }
   }
+  collectBeads(run,fx,dt);
   depositCoins(run, fx);
   fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
   fx.taps = fx.taps.filter(effect => (effect.life -= dt) > 0);
@@ -651,7 +720,7 @@ export function tick(run, fx, dt) {
   fx.labels = fx.labels.filter(effect => (effect.life -= dt) > 0);
   fx.impact = Math.max(0, fx.impact - dt);
   fx.heroHit = Math.max(0, fx.heroHit - dt);
-  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt) {
+  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet)) {
     run.drops = [];
     run.coins += 5;
     run.outcome = run.wave === 2 ? 'finish' : 'wave';
