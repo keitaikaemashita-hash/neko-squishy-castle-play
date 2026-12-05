@@ -256,3 +256,40 @@ dialog[data-mode="squish-room"] #toy-status{font-size:clamp(11px,2vw,15px)}
   .forge small{font-size:9px}
   .rally.button{padding:3px;font-size:11px}
 }
+
+/* Keep the action large on touch tablets without crowding the arena. */
+@media (any-pointer:coarse) and (min-width:600px) and (min-height:400px), (any-pointer:coarse) and (min-height:760px) and (orientation:portrait){
+  #field{--expand-camera:1}
+  #battle{height:calc(100dvh - max(10px,env(safe-area-inset-top)) - max(10px,env(safe-area-inset-bottom)))}
+  #minimap{width:clamp(86px,11vw,120px);border:2px solid #f3dcaa;border-radius:15px}
+  .banner{max-width:calc(100% - 270px);text-wrap:balance}
+  .return,.study{min-height:54px;font-size:clamp(14px,2vw,17px)}
+  .study{bottom:75px}
+  .cargo-warning{bottom:76px}
+  .panel-head{gap:16px}
+  dialog{width:min(720px,calc(100% - max(28px,env(safe-area-inset-left) + env(safe-area-inset-right) + 20px)))}
+  .answers button{min-height:64px}
+}
+@media (any-pointer:coarse) and (min-width:600px) and (min-height:560px){
+  .game-actions>.button{min-height:50px;font-size:15px}
+  .forge.button{min-height:68px;font-size:16px}
+  .forge small,.rally small{font-size:12px}
+  .rally.button{min-height:54px;font-size:15px}
+  .forge-ranks{font-size:13px}
+}
+@media (any-pointer:coarse) and (min-width:600px) and (orientation:portrait){
+  .place{display:flex;flex-wrap:wrap;gap:6px 10px}
+  .forge-card{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
+  .forge-ranks{grid-column:1/-1;justify-content:center;gap:8px}
+}
+@media (any-pointer:coarse) and (min-width:600px) and (min-height:560px) and (orientation:landscape){
+  #battle{grid-template-columns:minmax(0,1fr) clamp(200px,21vw,265px)}
+  .game-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .game-actions #battle-chest{grid-column:1/-1;min-width:0}
+  dialog[data-mode="squish-room"] .touch-pad{height:clamp(190px,52dvh,490px)}
+}
+@media (any-pointer:coarse) and (max-width:599px) and (min-height:760px) and (orientation:portrait){
+  .banner{max-width:calc(100% - 108px);left:8px;transform:none}
+  .forge-ranks{justify-content:center;gap:5px}
+}
+@media (max-width:440px){.landing-actions{justify-content:center}.landing-actions .button{padding-inline:10px}}

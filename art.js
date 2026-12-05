@@ -1,5 +1,6 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=8';
-import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=8';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=9';
+import { backingFor, fitView, viewFor } from './viewport.js?v=9';
+import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=9';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -444,25 +445,80 @@ function flight(ctx, part, player, soft) {
   ctx.restore();
 }
 
+function patrolGlow(ctx, pin, elapsed, visited, soft) {
+  const t = elapsed * 3.6 + pin.bit;
+  const bob = soft ? 0 : Math.sin(t) * 7;
+  const x = pin.x, y = pin.y - 43 + bob;
+  ctx.save();
+  ctx.lineWidth = 3;
+  ellipse(ctx,x,pin.y-2,visited?32:45,visited?13:19,visited?'#a3e8bd59':'#fff2ac72',visited?'#6ac4a9':'#bd7e34');
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  if (visited) {
+    star(ctx,x,y,21,'#9be8c1','#3a5f55',5);
+    ctx.lineWidth = 3;
+    stroke(ctx,[[x-8,y],[x-2,y+6],[x+8,y-6]],'#295b4e',3);
+  } else {
+    const pulse = soft ? 1 : 1 + Math.sin(t * 1.35) * .065;
+    ellipse(ctx,x,y,48,48,'#ffe18c56');
+    ellipse(ctx,x,y,37,37,'#fff8b65f');
+    star(ctx,x,y,33*pulse,'#ffe66b','#673650',5);
+    star(ctx,x-2,y-2,22*pulse,'#fff4ac',null,5);
+    for (let i=0;i<5;i++) {
+      const a = i* TWO_PI/5 + (soft ? -.45 : t*.42);
+      const shine = soft ? .85 : .65 + .35*Math.cos(t*2.3+i*2.1);
+      ctx.globalAlpha = shine;
+      const r = 45 + (soft ? 0 : Math.sin(t+i)*6);
+      star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r,5+shine*7,'#fff9c9','#996164',4);
+    }
+  }
+  ctx.restore();
+}
+
+function patrolPointer(ctx, pin, frame, elapsed, soft) {
+  const { cx, cy, w, h, scale } = frame;
+  const tx = pin.x, ty = pin.y - 43, dx = tx-cx-w*.5, dy = ty-cy-h*.5;
+  const mx = Math.min(106,w*.24), my = Math.min(128,h*.25);
+  const ratio = Math.min(1,(w*.5-mx)/(Math.abs(dx)||1),(h*.5-my)/(Math.abs(dy)||1));
+  const x = cx+w*.5 + dx*ratio;
+  let y = cy+h*.5 + dy*ratio;
+  if ((x-cx)*scale > w*scale-190)
+    y = Math.max(cy+Math.min(134/scale,h*.34),Math.min(y,cy+h-Math.min(155/scale,h*.34)));
+  const angle = Math.atan2(ty-y,tx-x);
+  ctx.save();
+  ctx.lineWidth = 3;
+  ellipse(ctx,x,y,22,22,'#583650','#fff0aa');
+  star(ctx,x,y,(soft?13:13+Math.sin(elapsed*6+pin.bit)*1.5),'#ffe56c',null,5);
+  ctx.translate(x,y);
+  ctx.rotate(angle);
+  polygon(ctx,[[19,-9],[32,0],[19,9]],'#ffe783','#5e3b53');
+  ctx.restore();
+}
+
 function mapDrawer(canvas) {
   if (!canvas) return () => {};
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height, pad = 12;
   const mx = x => pad + x / width * (w - pad * 2), my = y => pad + y / height * (h - pad * 2);
-  return (run, cx, cy) => {
+  return (run, cx, cy, view, soft) => {
     const x = mx(FIELD.gate.x), y = my(FIELD.gate.y);
     ctx.clearRect(0, 0, w, h);
     stroke(ctx, [[x, pad], [x, h - pad]], '#f3ddb07a', 5);
     stroke(ctx, [[pad, y], [w - pad, y]], '#f3ddb07a', 5);
     ctx.lineWidth = 2;
     ctx.strokeStyle = '#f4e9dc88';
-    ctx.strokeRect(mx(cx), my(cy), mx(VIEW.width) - pad, my(VIEW.height) - pad);
-    if(run.waveTime>=4&&!rallyActive(run))for(const pin of patrolPins(run))
-      star(ctx,mx(pin.x),my(pin.y),9,run.patrolMask&pin.bit?'#8fdfcc':'#ffe06e','#593954',4);
+    ctx.strokeRect(mx(cx), my(cy), mx(view.width) - pad, my(view.height) - pad);
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
       enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
     star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
+    if (run.waveTime >= 4 && !rallyActive(run)) for (const pin of patrolPins(run)) {
+      const x = mx(pin.x), y = my(pin.y), visited = run.patrolMask & pin.bit;
+      ctx.lineWidth = 2;
+      if (!visited) ellipse(ctx,x,y,15,15,'#805555','#ffe687');
+      star(ctx,x,y,visited?10:soft?12:12+Math.sin(run.elapsed*5+pin.bit),visited?'#91e8c8':'#ffe976','#523049',5);
+      if (visited) stroke(ctx,[[x-4,y],[x-1,y+3],[x+4,y-3]],'#28524b',2);
+    }
     ellipse(ctx, mx(run.player.x), my(run.player.y), 6, 6, '#c1fff0', '#2b554b');
   };
 }
@@ -508,11 +564,12 @@ function allyGear(ctx,spot,rank,extra){
 }
 export function renderer(canvas, invalidate, minimap) {
   const drawMap = mapDrawer(minimap);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha:false });
   const landscape = document.createElement('canvas');
   landscape.width = width;
   landscape.height = height;
-  let painted = -1, logicalScale = 1;
+  let painted = -1, view = VIEW, shown = null;
+  let compactPixels = false, lastMapAt = -Infinity, uiScale = 1;
   const garden = new Image();
   let gardenReady = false;
   garden.addEventListener('load', () => {
@@ -530,16 +587,20 @@ export function renderer(canvas, invalidate, minimap) {
   const atlas = loadSprite('battle-atlas.webp');
   const keep = loadSprite('castle-v2.webp');
   const resize = () => {
-    const rect = canvas.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const display = Math.min(rect.width / VIEW.width, rect.height / VIEW.height);
-    const scale = Math.min(2.25, display * (window.devicePixelRatio || 1));
-    const resolution = Math.max(1, Math.round(VIEW.width * scale));
-    if (canvas.width !== resolution) {
-      canvas.width = resolution;
-      canvas.height = Math.round(resolution * VIEW.height / VIEW.width);
-    }
-    logicalScale = canvas.width / VIEW.width;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return false;
+    const expand = getComputedStyle(canvas).getPropertyValue('--expand-camera').trim() === '1';
+    const next = viewFor(w, h, expand);
+    const pixels = backingFor(w, h, next, window.devicePixelRatio || 1, expand);
+    const changed = canvas.width !== pixels.width || canvas.height !== pixels.height ||
+      Math.abs(next.width - view.width) > .01 || Math.abs(next.height - view.height) > .01;
+    if (canvas.width !== pixels.width) canvas.width = pixels.width;
+    if (canvas.height !== pixels.height) canvas.height = pixels.height;
+    view = next;
+    uiScale = fitView(w,h,view).scale;
+    compactPixels = expand;
+    if (changed) lastMapAt = -Infinity;
+    return changed;
   };
   function draw(run, effects, soft, moving = false) {
     if (!run) return;
@@ -555,12 +616,14 @@ export function renderer(canvas, invalidate, minimap) {
       defenseGround(land, run.area);
       painted = run.area;
     }
-    const { x: cx, y: cy } = cameraFor(run.player);
-    const sy = canvas.height / VIEW.height;
+    const camera = cameraFor(run.player, view);
+    shown = { view, camera };
+    const { x: cx, y: cy } = camera;
+    const logicalScale = canvas.width / view.width, sy = canvas.height / view.height;
     ctx.setTransform(logicalScale, 0, 0, sy, -cx * logicalScale, -cy * sy);
-    ctx.drawImage(landscape, cx, cy, VIEW.width, VIEW.height, cx, cy, VIEW.width, VIEW.height);
+    ctx.drawImage(landscape, cx, cy, view.width, view.height, cx, cy, view.width, view.height);
     const { x: gx, y: gy } = FIELD.gate;
-    const visible = (x, y, margin = 120) => x >= cx - margin && x <= cx + VIEW.width + margin && y >= cy - margin && y <= cy + VIEW.height + margin;
+    const visible = (x, y, margin = 120) => x >= cx - margin && x <= cx + view.width + margin && y >= cy - margin && y <= cy + view.height + margin;
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
     const layers = [];
     if (visible(gx, gy, 185)) layers.push({ y: gy + 32, draw: () => {
@@ -582,12 +645,17 @@ export function renderer(canvas, invalidate, minimap) {
       }
     } });
     drawBurst(ctx, effects, soft);
-    if(run.waveTime>=4&&!rallyActive(run))for(const pin of patrolPins(run))if(visible(pin.x,pin.y,28)){
-      const visited=Boolean(run.patrolMask&pin.bit), bob=soft?0:Math.sin(run.elapsed*4)*4;
-      ctx.lineWidth=3;
-      ellipse(ctx,pin.x,pin.y-2,31,15,visited?'#a3e8bd59':'#ffec9c73',visited?'#6ac4a9':'#c08857');
-      star(ctx,pin.x,pin.y-34+bob,visited?15:22,visited?'#a4f4ce':'#fff193','#896174',5);
-    }
+    const pins = run.waveTime>=4&&!rallyActive(run) ? patrolPins(run) : [];
+    const isOnscreen = pin => {
+      const x=pin.x-cx, y=pin.y-43-cy;
+      if (x<20 || x>view.width-20 || y<20 || y>view.height-20) return false;
+      const right = (view.width-x)*uiScale, top = y*uiScale, bottom = (view.height-y)*uiScale;
+      // On expanded layouts, replace a star covered by the map/controls
+      // with its arrow instead of drawing an objective behind a button.
+      return !compactPixels || !((right<145 && top<125) || (right<180 && bottom<142));
+    };
+    for(const pin of pins) if(isOnscreen(pin))
+      patrolGlow(ctx,pin,run.elapsed,Boolean(run.patrolMask&pin.bit),soft);
     for (const drop of run.drops) if (drop.age >= (drop.landing || 0) && visible(drop.x, drop.y, 20)) coin(ctx,drop.x,drop.y,drop.value > 1 ? 13 : 10,soft ? 0 : run.elapsed);
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
       y: enemy.y, draw: () => {
@@ -627,7 +695,12 @@ export function renderer(canvas, invalidate, minimap) {
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
     for (const shot of effects.beams) drawShot(ctx, shot, soft);
     for (const part of effects.coins) flight(ctx, part, p, soft);
-    drawMap(run, cx, cy);
+    if (!compactPixels || run.elapsed < lastMapAt || run.elapsed - lastMapAt >= 1/15) {
+      drawMap(run, cx, cy, view, soft);
+      lastMapAt = run.elapsed;
+    }
+    for(const pin of pins) if (!(run.patrolMask&pin.bit) && !isOnscreen(pin))
+      patrolPointer(ctx,pin,{cx,cy,w:view.width,h:view.height,scale:uiScale},run.elapsed,soft);
     for (const label of effects.labels) {
       ctx.save();
       ctx.font = '900 25px system-ui';
@@ -652,7 +725,7 @@ export function renderer(canvas, invalidate, minimap) {
       ctx.restore();
     }
   }
-  return { draw, resize };
+  return { draw, resize, projection: () => shown };
 }
 
 function cookie(ctx, style, shade) {

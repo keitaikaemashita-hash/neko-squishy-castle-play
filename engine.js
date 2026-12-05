@@ -1,6 +1,6 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=8';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=9';
 
-import { stagePlan, patternFor } from './waves.js?v=8';
+import { stagePlan, patternFor } from './waves.js?v=9';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;

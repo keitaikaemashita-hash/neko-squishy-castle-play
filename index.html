@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="8">
+<meta name="game-revision" content="9">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=8">
+<link rel="stylesheet" href="./style.css?v=9">
 </head>
 <body>
 <main id="game-shell">
@@ -18,7 +18,7 @@
       <p class="brand"><img src="./assets/paw.svg" alt=""> ねこねこ</p>
       <h1>スクイーズ<span>城</span></h1>
       <p class="landing-line">もちおうと、おしろを まもろう！</p>
-      <button type="button" class="button primary start-button" id="start">あそぶ <span aria-hidden="true">›</span></button>
+      <button type="button" class="button primary start-button" id="start" disabled>あそぶ <span aria-hidden="true">›</span></button>
       <div class="landing-actions">
         <button type="button" class="button quiet" id="title-book">ずかん</button>
         <button type="button" class="button quiet chest-button" id="title-chest">たからばこ</button>
@@ -58,6 +58,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=8"></script>
+<script type="module" src="./game.js?v=9"></script>
 </body>
 </html>

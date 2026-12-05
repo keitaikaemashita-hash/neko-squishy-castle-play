@@ -1,15 +1,16 @@
-import { cameraFor, dotGroups, question, toys, trials, FIELD, VIEW, worlds } from './worlds.js?v=8';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=9';
 import {
   BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=8';
-import { renderer } from './art.js?v=8';
-import { persist, readProfile } from './save.js?v=8';
-import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=8';
-import { drawSpecimen } from './squish-art.js?v=8';
-import { toyRoom } from './squish-ui.js?v=8';
-import { stagePlan } from './waves.js?v=8';
+} from './engine.js?v=9';
+import { renderer } from './art.js?v=9';
+import { persist, readProfile } from './save.js?v=9';
+import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=9';
+import { drawSpecimen } from './squish-art.js?v=9';
+import { toyRoom } from './squish-ui.js?v=9';
+import { stagePlan } from './waves.js?v=9';
+import { worldPoint } from './viewport.js?v=9';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -68,18 +69,22 @@ function chirp(notes, volume = .045) {
 function halfMotion() {
   return profile.settings.motion === 'soft' || mediaMotion.matches;
 }
+function setText(el, value) {
+  const next = String(value);
+  if (el.textContent !== next) el.textContent = next;
+}
 function readout() {
   if (!run) return;
-  $('world-name').textContent = worlds[run.area].name;
-  $('wave').textContent = 'なみ ' + (run.wave + 1) + ' / 3';
+  setText($('world-name'), worlds[run.area].name);
+  setText($('wave'), 'なみ ' + (run.wave + 1) + ' / 3');
   $('wave').classList.toggle('wave-rush',isRush(run));
   $('wave').setAttribute('aria-label',$('wave').textContent+(isRush(run)?'　てきの ラッシュ！':''));
   $('battle-chest').classList.toggle('available',canOpen(profile,run,'battle'));
   $('hp').max = run.maxHp;
   $('hp').value = run.hp;
-  $('hp-label').textContent = Math.ceil(run.hp);
-  $('coins').textContent = run.coins;
-  $('cargo').textContent = run.cargo;
+  setText($('hp-label'), Math.ceil(run.hp));
+  setText($('coins'), run.coins);
+  setText($('cargo'), run.cargo);
   $('cargo').closest('.wallet').classList.toggle('carrying', run.cargo > 0);
   const goalFort = FORT_THRESHOLDS[fortRank(run.deposited)];
   const countdown = !goalFort ? '' : ' まもりねこ まで あと ' + (goalFort - run.deposited) + ' コイン';
@@ -87,31 +92,31 @@ function readout() {
   const home = inCastle(run.player);
   const returnButton = $('castle-home');
   returnButton.classList.toggle('loaded', run.cargo > 0 || waveDone);
-  returnButton.textContent = waveDone ? '⌂ おしろへ！' : run.cargo > 0 ? '⌂ ' + run.cargo + ' まい いれる' : '⌂ おしろへ';
+  setText(returnButton, waveDone ? '⌂ おしろへ！' : run.cargo > 0 ? '⌂ ' + run.cargo + ' まい いれる' : '⌂ おしろへ');
   returnButton.setAttribute('aria-label', returnButton.textContent + countdown);
   returnButton.title = countdown.trim();
   const goal = xpGoal(run.level);
-  $('level').textContent = 'Lv ' + run.level;
+  setText($('level'), 'Lv ' + run.level);
   $('xp').max = goal || 1;
   $('xp').value = goal ? run.xp : 1;
   const studyReady = run.study >= STUDY_CHARGE;
   $('study').disabled = mode !== 'play' || !studyReady;
   $('study').classList.toggle('ready', studyReady);
-  $('study-charge').textContent = run.blessing > 0 ? 'パワーアップ中！' : studyReady ? 'こたえて はつどう' : run.study + ' / ' + STUDY_CHARGE;
+  setText($('study-charge'), run.blessing > 0 ? 'パワーアップ中！' : studyReady ? 'こたえて はつどう' : run.study + ' / ' + STUDY_CHARGE);
   const bursting = fx.rings.some(ring => ring.style === 'burst');
   $('burst').classList.toggle('ready', bursting);
   $('burst-meter').value = bursting ? BURST_CHARGE : run.charge;
-  $('burst-charge').textContent = bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE;
+  setText($('burst-charge'), bursting ? 'はつどう！' : 'じどう ' + run.charge + ' / ' + BURST_CHARGE);
   $('chain').hidden = run.chain < 2;
-  $('chain').textContent = run.chain + ' れんさ';
+  setText($('chain'), run.chain + ' れんさ');
   const cargoHint=$('cargo-warning');
   const needsReturn=run.patrolMask===3&&!run.patrolReady;
   cargoHint.hidden=home||mode!=='play'||(run.cargo<DELIVERY_HINT&&!needsReturn);
-  cargoHint.textContent=needsReturn?'ほしが そろった！ おしろへ！':'おしろに コインを とどけよう！';
+  setText(cargoHint,needsReturn?'ほしが そろった！ おしろへ！':'おしろに コインを とどけよう！');
   $('battle').classList.toggle('loaded-coin',!cargoHint.hidden);
   for(const key of ['power','friend','castle']){
     const rank=forgeRank(run,key);
-    $('rank-'+key).textContent=rank+'/'+Math.max(rank,forgeCap(run,key));
+    setText($('rank-'+key),rank+'/'+Math.max(rank,forgeCap(run,key)));
   }
   const next=nextForge(run);
   forgeButton.disabled=mode!=='play'||!home||!next||run.coins<next.cost;
@@ -170,7 +175,7 @@ function stopInput() {
   if (run) stopMoving(run);
 }
 function toast(message, seconds = 3) {
-  $('banner').textContent = message;
+  setText($('banner'), message);
   bannerUntil = (run?.elapsed ?? 0) + seconds;
 }
 function redraw() {
@@ -483,15 +488,8 @@ function showReward(animate = true) {
   });
 }
 function fieldPoint(event) {
-  const bounds = canvas.getBoundingClientRect();
-  const scale = Math.min(bounds.width / VIEW.width, bounds.height / VIEW.height);
-  if (!scale) return null;
-  const left = bounds.left + (bounds.width - VIEW.width * scale) / 2;
-  const top = bounds.top + (bounds.height - VIEW.height * scale) / 2;
-  const x = (event.clientX - left) / scale, y = (event.clientY - top) / scale;
-  if (x < 0 || y < 0 || x > VIEW.width || y > VIEW.height) return null;
-  const camera = cameraFor(run.player);
-  return { x: x + camera.x, y: y + camera.y };
+  const shown = painter.projection();
+  return shown && worldPoint(canvas.getBoundingClientRect(), shown.view, shown.camera, event.clientX, event.clientY);
 }
 canvas.addEventListener('pointerdown', event => {
   if (mode !== 'play' || pendingTap || (event.pointerType === 'mouse' && event.button !== 0)) return;
@@ -499,7 +497,7 @@ canvas.addEventListener('pointerdown', event => {
   if(!point)return;
   stopForge();
   if(inCastle(point))startForge('field');
-  pendingTap = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false, forged:false };
+  pendingTap = { id: event.pointerId, x: event.clientX, y: event.clientY, point, moved: false, forged:false };
   canvas.setPointerCapture(event.pointerId);
   audioReady();
 });
@@ -513,8 +511,8 @@ canvas.addEventListener('pointermove', event => {
 canvas.addEventListener('pointerup', event => {
   if (pendingTap?.id !== event.pointerId) return;
   const wasTap = !pendingTap.moved && !pendingTap.forged && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
+  const target = wasTap && mode === 'play' && pendingTap.point;
   clearTap();
-  const target = wasTap && mode === 'play' && fieldPoint(event);
   if (target) setTarget(run, target.x, target.y);
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
@@ -589,8 +587,18 @@ forgeButton.addEventListener('keyup',e=>{
   if(e.key===' '||e.key==='Enter'){e.preventDefault();if(forgePress==='keys')stopForge();}
 });
 forgeButton.addEventListener('blur',()=>{if(forgePress==='keys')stopForge();});
-forgeButton.addEventListener('contextmenu',e=>e.preventDefault());
-new ResizeObserver(redraw).observe(canvas);
+// Resize cancels in-progress gestures, not an already selected destination.
+let fieldSize = null;
+new ResizeObserver(([entry]) => {
+  const size = [entry.contentRect.width, entry.contentRect.height];
+  if (fieldSize && size.some((n,i) => n !== fieldSize[i])) {
+    clearTap();
+    if (forgePress !== null) stopForge();
+  }
+  fieldSize = size;
+  redraw();
+}).observe(canvas);
+for (const node of [canvas,forgeButton]) node.addEventListener('contextmenu', e => e.preventDefault());
 
 function frame(now) {
   const dt = lastFrame ? Math.min(.075, (now - lastFrame) / 1000) : 0;
@@ -646,4 +654,5 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 home();
+$('start').disabled = false;
 requestAnimationFrame(frame);

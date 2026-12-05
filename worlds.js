@@ -1,9 +1,9 @@
 export const VIEW = { width: 780, height: 845 };
 export const FIELD = { width: 1620, height: 1680, gate: { x: 810, y: 840 } };
-export function cameraFor(player) {
+export function cameraFor(player, view = VIEW) {
   return {
-    x: Math.max(0, Math.min(FIELD.width - VIEW.width, player.x - VIEW.width / 2)),
-    y: Math.max(0, Math.min(FIELD.height - VIEW.height, player.y - VIEW.height / 2)),
+    x: Math.max(0, Math.min(FIELD.width - view.width, player.x - view.width / 2)),
+    y: Math.max(0, Math.min(FIELD.height - view.height, player.y - view.height / 2)),
   };
 }
 export const spells = ['ほしの たま', 'ほしの シャワー', 'まわる おほしさま', 'つながる かみなり', 'ほしの あらし', 'にじいろ バースト'];
