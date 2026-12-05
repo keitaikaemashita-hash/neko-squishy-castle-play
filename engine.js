@@ -1,7 +1,7 @@
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=18';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=19';
 
-import { stagePlan, patternFor } from './waves.js?v=18';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=18';
+import { stagePlan, patternFor } from './waves.js?v=19';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=19';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -13,7 +13,9 @@ export const FORGE_ORDER=['power','friend','castle'];
 const rankFromLevel = run => Math.max(0,(run.level ?? 1) - 1);
 export const heroMaxHp = run => 54 + rankFromLevel(run) * 3;
 export const heroAttack = run => 8 + rankFromLevel(run) * .45;
-export const playerSpeed = run => (run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2;
+export const chestSpeedActive = run => (run.chestSpeedUntil ?? 0) > run.elapsed;
+export const chestXpActive = run => (run.chestXpUntil ?? 0) > run.elapsed;
+export const playerSpeed = run => ((run.blessing > 0 ? 410 : 355) + rankFromLevel(run) * 2) * (chestSpeedActive(run) ? 1.25 : 1);
 
 export const FORT_THRESHOLDS = [20, 110, 315];
 export const inCastle = point => Math.hypot(point.x - gate.x, point.y - gate.y) <= HOME_RADIUS;
@@ -23,6 +25,8 @@ export const MAX_LEVEL = 12;
 export const xpGoal = level => level >= MAX_LEVEL ? 0 : 9 + level * 5;
 const CHAIN_TIME = 3.4;
 export const MAGNET_MILESTONE = 50;
+export const BOSS_ALERT_DURATION = 1.65;
+export const bossAlertActive = run => (run.bossAlertUntil ?? 0) > run.elapsed;
 const MAX_BEADS = 168;
 const MAX_COINS = 390;
 const TYPES = {
@@ -57,8 +61,8 @@ export function newRun(area, trial = null, seed = Date.now()) {
     heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
     arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, patrolReady:false, rallyUntil:0, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
-    charge: 0, chain: 0, chainUntil: 0, bossSpawned: false,
-    magCalls:0, magArrival:0, magValue:0, beadPickups:0, beads:[],
+    charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, bossAlertUntil:0,
+    magCalls:0, magArrival:0, magValue:0, magXp:0, beadPickups:0, beads:[], chestSpeedUntil:0, chestXpUntil:0,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
   };
@@ -82,6 +86,7 @@ export function nextWave(run) {
   run.chain = 0;
   run.chainUntil = 0;
   run.bossSpawned = false;
+  run.bossAlertUntil = 0;
   run.drops = [];
   // This stage keeps its arena between waves; uncollected XP remains on the same ground.
   run.beads ??= [];
@@ -216,8 +221,7 @@ export const tally = run => stagePlan(run).total;
 function isOpening(run, index) {
   return run.trial === null && run.wave === 0 && index < 22;
 }
-function chooseType(run, amount, rush) {
-  if (run.wave === 2 && !run.bossSpawned && run.spawned >= Math.floor(amount * .83)) return 'boss';
+function chooseType(run, rush) {
   if (rush) {
     const pattern = ['guard','dash','dash','jelly','guard','twin','dash','jelly','guard','dash','twin'];
     return pattern[(run.spawned + run.area + run.wave * 2) % pattern.length];
@@ -239,20 +243,36 @@ function spawn(run, type, x, y, elite = false, rush = false) {
   });
 }
 function waveSpawns(run) {
-  const plan=stagePlan(run), total=plan.total, index=run.spawned;
-  if(index>=total)return;
+  const plan=stagePlan(run), total=plan.total;
+  const reserveBoss=run.wave===2&&!run.bossSpawned&&run.spawned<total;
+  if(reserveBoss&&run.spawned>=Math.floor(total*.83)){
+    if(!run.bossAlertUntil)run.bossAlertUntil=run.elapsed+BOSS_ALERT_DURATION;
+    else if(run.elapsed>=run.bossAlertUntil){
+      // Keep the game's lane pattern instead of spawning on the hero or pausing the rush.
+      const side=patternFor(run,plan,run.spawned,0);
+      const edge=550+random(run)*131, spread=(random(run)-.5)*300;
+      spawn(run,'boss',
+        side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread,
+        side===2?gate.y+edge:side===0?gate.y-edge:gate.y+spread,
+        false,true);
+      run.spawned++;
+      run.bossAlertUntil=0;
+    }
+  }
+  const index=run.spawned;
+  if(index>=total||(reserveBoss&&!run.bossSpawned&&index>=total-1))return;
   if(index && !run.enemies.length && index!==plan.build && index!==plan.rush) run.spawnAt=Math.min(run.spawnAt,run.waveTime+1.15);
   if(run.waveTime<run.spawnAt)return;
   const first=isOpening(run,index), rush=index>=plan.rush;
   const boundary=index<plan.build ? plan.build : index<plan.rush ? plan.rush : total;
-  const number = plan.settle&&index<24?6:plan.learn && index===0 ? 9 : rush ? 13+run.wave+Math.floor(run.area*1.7)+Number(run.trial!==null)*2
+  const number = plan.settle&&index<24?6:plan.learn && index===0 ? 9 : rush ? 13+run.wave+Math.floor(run.area*1.7)+Number(run.trial!==null)*2+(plan.rushExtra??0)
     : index<plan.build ? 7+run.wave+Math.floor(run.area/2) : 9+run.wave+Number(index%5===0);
-  const group=Math.min(number,boundary-index);
+  const group=Math.min(number,boundary-index-(boundary===total&&reserveBoss&&!run.bossSpawned?1:0));
   for(let i=0;i<group;i++){
     const side=patternFor(run,plan,index,i);
-    const family=chooseType(run,total,rush);
-    const type=(rush && i===0 && family!=='boss') || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
-    const elite=!first && type!=='boss' && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
+    const family=chooseType(run,rush);
+    const type=(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
+    const elite=!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
     const spread=(random(run)-.5)*(first?158:rush?300:312);
     const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135);
     const x=side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread;
@@ -535,22 +555,32 @@ function nearestFloor(items,p,skip=()=>false) {
 }
 function dropBead(run,enemy,value) {
   const beads=run.beads??=[];
+  value *= chestXpActive(run) ? 2 : 1;
   const p={x:clamp(enemy.x,24,width-24),y:clamp(enemy.y,36,height-36),value,age:0};
   if(beads.length<MAX_BEADS) beads.push(p);
-  else (nearestFloor(beads,p,b=>b.pulled)||nearestFloor(beads,p)).value+=value;
+  else (nearestFloor(beads,p,b=>b.pulled||b.magnet)||nearestFloor(beads,p)).value+=value;
 }
 function addFloorCoin(run,coin) {
   if(run.drops.length<MAX_COINS)run.drops.push(coin);
   else (nearestFloor(run.drops,coin,c=>c.magnet)||nearestFloor(run.drops,coin)).value+=coin.value;
 }
+function markMagnet(items,player) {
+  for(const item of items) if(!item.magnet){
+    item.magnet=true;
+    item.magDelay=.11+Math.min(.22,distance(item,player)*.00016);
+  }
+}
+function chaseMagnet(item,player,dt){
+  item.magDelay=Math.max(0,(item.magDelay??0)-dt);
+  if(item.magDelay>0)return false;
+  move(item,player.x,player.y,Math.max(645,distance(item,player)*.92),dt);
+  return true;
+}
 function triggerMagnet(run,fx) {
   run.magCalls=(run.magCalls??0)+1;
-  // The triggering kill's drop is now on the floor and enters this exact sweep.
-  // Preserve prior waves of in-flight coins and do not reset their delay.
-  for(const coin of run.drops) if(!coin.magnet){
-    coin.magnet=true;
-    coin.magDelay=.11+Math.min(.22,distance(coin,run.player)*.00016);
-  }
+  // Both drops from the triggering kill already exist. Do not restart old sweeps.
+  markMagnet(run.drops,run.player);
+  markMagnet(run.beads??[],run.player);
   const {x,y}=run.player;
   fx.rings.push({x,y,radius:285,life:.66,color:'#fff19d',style:'magnet'});
 }
@@ -560,14 +590,19 @@ function collectBeads(run,fx,dt) {
   for(let i=beads.length-1;i>=0;i--){
     const b=beads[i];
     b.age=Math.min(86400,b.age+dt);
-    if(b.age<.11)continue;
-    const near=run.blessing>0?188:169, gap=distance(b,run.player);
-    if(gap<near)b.pulled=true;
-    if(b.pulled)move(b,run.player.x,run.player.y,526,dt);
+    if(b.magnet){
+      if(!chaseMagnet(b,run.player,dt))continue;
+    }else{
+      if(b.age<.11)continue;
+      const near=run.blessing>0?188:169, gap=distance(b,run.player);
+      if(gap<near)b.pulled=true;
+      if(b.pulled)move(b,run.player.x,run.player.y,526,dt);
+    }
     if(distance(b,run.player)<44){
       xp+=b.value;
+      if(b.magnet)run.magXp=(run.magXp??0)+b.value;
       run.beadPickups=(run.beadPickups??0)+1;
-      if(fx.coins.length<60)coinFlight(fx,b,run.player,'bead');
+      if(fx.coins.length<60)coinFlight(fx,b,run.player,b.magnet?'magnet-bead':'bead');
       beads.splice(i,1);
     }
   }
@@ -689,9 +724,7 @@ export function tick(run, fx, dt) {
     coin.age=Math.min(86400,coin.age+dt);
     const gap=distance(coin,run.player);
     if(coin.magnet){
-      coin.magDelay=Math.max(0,(coin.magDelay??0)-dt);
-      if(coin.magDelay>0)continue;
-      move(coin,run.player.x,run.player.y,Math.max(645,gap*.92),dt);
+      if(!chaseMagnet(coin,run.player,dt))continue;
     } else {
       if(coin.age<(coin.landing||0))continue;
       if(coin.age>42){run.drops.splice(index,1);continue;}
@@ -720,7 +753,8 @@ export function tick(run, fx, dt) {
   fx.labels = fx.labels.filter(effect => (effect.life -= dt) > 0);
   fx.impact = Math.max(0, fx.impact - dt);
   fx.heroHit = Math.max(0, fx.heroHit - dt);
-  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet)) {
+  // Intermediate waves keep in-flight beads. Finish waits only for the active sweep, not ordinary beads.
+  if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt && !run.drops.some(c=>c.magnet) && (run.wave!==2 || !run.beads.some(b=>b.magnet))) {
     run.drops = [];
     run.coins += 5;
     run.outcome = run.wave === 2 ? 'finish' : 'wave';

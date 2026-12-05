@@ -1,21 +1,21 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=18';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=19';
 import {
-  BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
+  BURST_CHARGE, STUDY_CHARGE, MAGNET_MILESTONE, bossAlertActive, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=18';
-import { renderer } from './art.js?v=18';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=18';
-import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=18';
-import { drawSpecimen } from './squish-art.js?v=18';
-import { toyRoom } from './squish-ui.js?v=18';
-import { stagePlan } from './waves.js?v=18';
-import { worldPoint } from './viewport.js?v=18';
-import { audioMixer } from './audio.js?v=18';
-import { ATTACKS, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=18';
-import { fieldQuestion } from './field-quiz.js?v=18';
-import { gradeAt, kanjiAt } from './kanji-quiz.js?v=18';
-import { kanjiPicture } from './kanji-picture.js?v=18';
+} from './engine.js?v=19';
+import { renderer } from './art.js?v=19';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=19';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=19';
+import { drawSpecimen } from './squish-art.js?v=19';
+import { toyRoom } from './squish-ui.js?v=19';
+import { stagePlan } from './waves.js?v=19';
+import { worldPoint } from './viewport.js?v=19';
+import { audioMixer } from './audio.js?v=19';
+import { ATTACKS, FIELD_BONUSES, CHEST_WARNING, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=19';
+import { fieldQuestion } from './field-quiz.js?v=19';
+import { gradeAt, kanjiAt } from './kanji-quiz.js?v=19';
+import { kanjiPicture } from './kanji-picture.js?v=19';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -55,7 +55,7 @@ const { chirp, cue } = audio;
 let lastFrame = 0;
 let lag = 0;
 let bannerUntil = 0;
-let magnetNoticeRun=null, magnetNoticeUntil=0, magnetBase=0;
+let magnetNoticeRun=null, magnetNoticeUntil=0, magnetBase=0, magnetXpBase=0;
 let lastSave = 0;
 let saveAvailable = true;
 let needsDraw = true;
@@ -79,8 +79,34 @@ function setText(el, value) {
   const next = String(value);
   if (el.textContent !== next) el.textContent = next;
 }
+function updateFieldBuffs() {
+  const speed=Math.max(0,Math.ceil((run.chestSpeedUntil??0)-run.elapsed));
+  const xp=Math.max(0,Math.ceil((run.chestXpUntil??0)-run.elapsed));
+  $('field-buffs').hidden=!speed&&!xp;
+  $('speed-buff').hidden=!speed;
+  $('xp-buff').hidden=!xp;
+  if(speed)setText($('speed-buff'),'➤ はやさ UP　'+speed+'びょう');
+  if(xp)setText($('xp-buff'),'✦ ビーズ 2ばい　'+xp+'びょう');
+}
+function syncBossWarning() {
+  const show=!!run&&mode==='play'&&bossAlertActive(run);
+  const overlay=$('boss-warning');
+  if(overlay.hidden===!show)return;
+  overlay.classList.toggle('calm',halfMotion());
+  overlay.hidden=!show;
+}
+let bossShakeTimer;
+function bossShake(entering) {
+  if(halfMotion())return;
+  canvas.classList.remove('boss-kick','boss-land');
+  void canvas.offsetWidth; // restart the short hit without moving the input controls
+  canvas.classList.add(entering?'boss-land':'boss-kick');
+  clearTimeout(bossShakeTimer);
+  bossShakeTimer=setTimeout(()=>canvas.classList.remove('boss-kick','boss-land'),620);
+}
 function readout() {
   if (!run) return;
+  updateFieldBuffs();syncBossWarning();
   setText($('world-name'), worlds[run.area].name);
   setText($('wave'), 'なみ ' + (run.wave + 1) + ' / 3');
   $('wave').classList.toggle('wave-rush',isRush(run));
@@ -464,15 +490,23 @@ function techReveal(tech) {
     '<div><strong>'+a.name+(tech.rank>1?' Ⅱ':'')+'</strong>'+
     '<small>'+a.category+' ・ '+a.detail+'</small></div></div>';
 }
+function fieldBonusReveal(extra) {
+  if(!extra)return '';
+  const icons=Object.values(FIELD_BONUSES).map(v=>'<i>'+v.icon+'</i>').join('');
+  return '<div class="tech-reveal field-bonus-reveal'+(halfMotion()?' calm':'')+'" data-reward="'+extra.key+'" style="--tech:'+extra.color+'">'+
+    '<div class="tech-window" aria-hidden="true"><div>'+icons+icons+icons+icons+'<i>'+extra.icon+'</i></div></div>'+
+    '<div><strong>'+extra.name+'</strong><small>'+extra.detail+'</small></div></div>';
+}
 function showFieldReward(gain) {
   const b=gain.bonus;
-  const benefits=['コイン ＋'+(gain.coins+b.coins)];
+  const benefits=['コイン ＋'+(gain.extra?.key==='coins'?b.coins:gain.coins+b.coins)];
   if (b.castleHp>0) benefits.push('おしろ ＋'+Math.ceil(b.castleHp));
   if (b.heroHp>0) benefits.push('もちおう ＋'+Math.ceil(b.heroHp));
   if (b.xp>0) benefits.push('けいけんち ＋'+b.xp);
-  openPanel('field-reward', heading(gain.technique?'あたらしい わざ！':'たからばこ オープン！',
-    gain.technique?'わざは たたかいで じどうで でるよ。':'せいかい！ たたかいの たすけに なるよ。') +
-    techReveal(gain.technique) + ((gain.castleGuard||gain.escort)?'<ul class="recruit-list">'+
+  const title=gain.technique?'あたらしい わざ！':gain.extra?'ボーナス チャンス！':'たからばこ オープン！';
+  const detail=gain.technique?'わざは たたかいで じどうで でるよ。':gain.extra?'わざが そろった！ きょうかの かわりに ごほうび！':'せいかい！ たたかいの たすけに なるよ。';
+  openPanel('field-reward', heading(title,detail) +
+    techReveal(gain.technique) + fieldBonusReveal(gain.extra) + ((gain.castleGuard||gain.escort)?'<ul class="recruit-list">'+
     (gain.castleGuard?'<li class="castle-recruit">🛡 おしろの まもりねこ ＋1</li>':'') +
     (gain.escort?'<li class="escort-recruit">🐾 もちおうの おとも ＋1</li>':'') +
     '</ul>':'') + '<ul class="reveal-benefits quiz-perks">'+benefits.map(v=>'<li>'+v+'</li>').join('')+'</ul>' +
@@ -547,7 +581,7 @@ function answer(choice, text, quiz) {
   const { key, source, before, chest } = activeQuiz;
   if(key==='field') {
     activeQuiz=null;
-    const gained=unlockFieldChest(run,chest);
+    const gained=unlockFieldChest(run,chest,Math.random,{allowXp:xpGoal(run.level)>0});
     if(!gained){resume();return;}
     profile.correct++;
     gained.bonus=correctAnswerBonus(run,fx);
@@ -849,7 +883,7 @@ function frame(now) {
     const oldBoxes=fieldChests(run).filter(v=>!v.opened).length;
     const before = { coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
-      pickups: run.pickups, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0,
+      pickups: run.pickups, beads:run.beadPickups??0, mags:run.magCalls??0, magArrival:run.magArrival??0, magValue:run.magValue??0, magXp:run.magXp??0, bossAlert:bossAlertActive(run), tickSecond:Math.floor(run.elapsed),
       bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
       rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
     lag += dt;
@@ -880,24 +914,29 @@ function frame(now) {
     }
     const magnetNew=(run.magCalls??0)!==before.mags;
     const magnetArrival=(run.magArrival??0)!==before.magArrival;
+    const xpArrival=(run.magXp??0)!==before.magXp;
+    const alert=bossAlertActive(run);
+    if(alert!==before.bossAlert){syncBossWarning();if(alert){bossShake(false);cue('boss-warn');}}
+    if(Math.floor(run.elapsed)!==before.tickSecond||($('field-buffs').hidden===false && !(run.chestSpeedUntil>run.elapsed||run.chestXpUntil>run.elapsed)))updateFieldBuffs();
     if(magnetNew){
       const notice=$('magnet-notice');
-      magnetNoticeRun=run;magnetNoticeUntil=run.elapsed+2.35;magnetBase=before.magValue;
+      magnetNoticeRun=run;magnetNoticeUntil=run.elapsed+2.35;magnetBase=before.magValue;magnetXpBase=before.magXp;
       notice.hidden=false;notice.classList.remove('magnet-land');notice.classList.toggle('magnet-calm',halfMotion());
       setText($('magnet-title'),Math.max(MAGNET_MILESTONE,Math.floor(run.chain/MAGNET_MILESTONE)*MAGNET_MILESTONE)+'れんさ！');
-      setText($('magnet-count'),'コインが あつまる！');
+      setText($('magnet-count'),'コインと ビーズが あつまる！');
       cue('magnet-start',1,.16);
     }
-    if(magnetArrival){
+    if(magnetArrival||xpArrival){
       if(magnetNoticeRun===run){
         magnetNoticeUntil=Math.max(magnetNoticeUntil,run.elapsed+1.20);
         $('magnet-notice').hidden=false;
-        const amount=(run.magValue??0)-magnetBase;
-        if(amount>0)setText($('magnet-count'),'コイン ＋'+amount+'まい');
-        if(!run.drops.some(c=>c.magnet)){
+        const amount=(run.magValue??0)-magnetBase, xp=(run.magXp??0)-magnetXpBase;
+        const total=[...(amount>0?['コイン ＋'+amount+'まい']:[]),...(xp>0?['ビーズ ＋'+xp]:[])];
+        if(total.length)setText($('magnet-count'),total.join('　'));
+        if(!run.drops.some(c=>c.magnet)&&!(run.beads??[]).some(b=>b.magnet)){
           $('magnet-notice').classList.add('magnet-land');cue('magnet-land',.88,.16);
-        }else cue('magnet-coin',Math.min(1,.70+((run.magArrival??0)-before.magArrival)*.08),.10);
-      } else cue('magnet-coin',.74,.12);
+        }else if(magnetArrival)cue('magnet-coin',Math.min(1,.70+((run.magArrival??0)-before.magArrival)*.08),.10);
+      } else if(magnetArrival) cue('magnet-coin',.74,.12);
     }
     if(!$('magnet-notice').hidden&&(magnetNoticeRun!==run||run.elapsed>=magnetNoticeUntil))$('magnet-notice').hidden=true;
     if (before.level !== run.level) {
@@ -923,7 +962,7 @@ function frame(now) {
     if (run.patrolMask !== before.patrol && run.patrolMask) cue('patrol');
     if (!before.boss && run.bossSpawned) {
       toast('おおきな ぷるるんが きた！',4);
-      cue('pressure',.92,.6);
+      bossShake(true);cue('boss-arrive');
     }
     if (before.deposits !== run.deposits) {
       cue('bank',1,.22);
@@ -934,7 +973,7 @@ function frame(now) {
       toast('てきを たおした！ おしろへ もどろう', 5);
     }
     if (run.elapsed >= bannerUntil && $('banner').textContent) $('banner').textContent = '';
-    if (magnetNew||magnetArrival||before.level!==run.level||run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
+    if (magnetNew||magnetArrival||xpArrival||alert!==before.bossAlert||before.level!==run.level||run.elapsed - lastSave >= 4) { lastSave = run.elapsed; save(); }
     needsDraw = true;
     if (run.outcome === 'lost') showLoss();
     else if (run.outcome === 'wave' || run.outcome === 'finish') showReward();
@@ -945,6 +984,10 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
+$('boss-sparks').innerHTML=Array.from({length:18},(_,i)=>{
+  const angle=i*Math.PI*2/18,reach=32+(i*7%8)*5;
+  return '<i style="--sx:'+Math.round(Math.cos(angle)*reach)+'vmin;--sy:'+Math.round(Math.sin(angle)*reach)+'vmin;--kick:'+(i*17%100)+'ms;--spark-size:'+(5+i%4*3)+'px"></i>';
+}).join('');
 home();
 $('start').disabled = false;
 requestAnimationFrame(frame);

@@ -1,4 +1,4 @@
-import { FIELD } from './worlds.js?v=18';
+import { FIELD } from './worlds.js?v=19';
 
 // Skills are additive. No skill selection is required during combat.
 export const ATTACKS = Object.freeze({
@@ -116,18 +116,39 @@ export function grantTechnique(run,rng=Math.random) {
   return {key,rank:run.techs[key]=(run.techs[key]??0)+1};
 }
 
-export function unlockFieldChest(run,id,rng=Math.random) {
+export const FIELD_BONUS_SECONDS=18;
+export const FIELD_BONUS_COINS=30;
+export const FIELD_BONUSES=Object.freeze({
+  speed:{key:'speed',icon:'➤',color:'#ffd38b',name:'スピードアップ！',detail:'18びょう、25% はやく うごける'},
+  coins:{key:'coins',icon:'◉',color:'#ffe38c',name:'コイン ＋30まい！',detail:'おしろの コインが ふえる'},
+  xp:{key:'xp',icon:'✦',color:'#97e9ff',name:'けいけんち 2ばい！',detail:'18びょう、あたらしい ビーズが 2ばい'},
+});
+function chooseFieldBonus(run,rng,allowXp){
+  const choices=[];
+  if((run.chestSpeedUntil??0)<=run.elapsed)choices.push('speed');
+  choices.push('coins');
+  if(allowXp&&(run.chestXpUntil??0)<=run.elapsed)choices.push('xp');
+  const i=Math.max(0,Math.min(choices.length-1,Math.floor(rng()*choices.length)));
+  const key=choices[i]??'coins';
+  if(key==='speed')run.chestSpeedUntil=run.elapsed+FIELD_BONUS_SECONDS;
+  if(key==='xp')run.chestXpUntil=run.elapsed+FIELD_BONUS_SECONDS;
+  return FIELD_BONUSES[key];
+}
+
+export function unlockFieldChest(run,id,rng=Math.random,{allowXp=true}={}) {
   const chest=fieldChests(run).find(p=>p.id===id);
   if(run.outcome!=='play'||!chest||chest.opened||Math.hypot(chest.x-run.player.x,chest.y-run.player.y)>CHEST_REACH) return null;
   run.fieldClaims={...normalizeFieldClaims(run),[id]:run.waveTime};
   if(id<firstTwo)run.fieldOpened=(run.fieldOpened??0)|(1<<id);
   const technique=grantTechnique(run,rng);
-  const coins=technique?0:14;
-  run.coins+=coins;
   run.chestRecruitCount=(run.chestRecruitCount??0)+1;
   const castleGuard=Number((run.chestGuards??0)<CASTLE_RECRUIT_CAP);
   const escort=Number(run.chestRecruitCount%2===0 && (run.chestFollowers??0)<ESCORT_RECRUIT_CAP);
   run.chestGuards=(run.chestGuards??0)+castleGuard;
   run.chestFollowers=(run.chestFollowers??0)+escort;
-  return { ...chest,technique,coins,castleGuard,escort };
+  const full=!technique&&(run.chestGuards??0)>=CASTLE_RECRUIT_CAP&&(run.chestFollowers??0)>=ESCORT_RECRUIT_CAP&&!castleGuard&&!escort;
+  const extra=full?chooseFieldBonus(run,rng,allowXp):null;
+  const coins=extra?(extra.key==='coins'?FIELD_BONUS_COINS:0):technique?0:14;
+  run.coins+=coins;
+  return { ...chest,technique,coins,castleGuard,escort,extra };
 }

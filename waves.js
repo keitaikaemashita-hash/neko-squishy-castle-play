@@ -9,14 +9,17 @@ const lessons=[
 ];
 export function stagePlan(run) {
   const lesson=lessons[run.area], w=run.wave, challenge=run.trial!==null;
-  const total=(challenge?[355,416,478]:[224,288,338])[w]+(challenge?run.area*5:run.area*15);
+  const base=(challenge?[355,416,478]:[224,288,338])[w]+(challenge?run.area*5:run.area*15);
+  const lateBonus=[12,18,26][w]+run.area+(challenge?6:0);
+  const total=base+lateBonus;
   const learn=run.area===0 && w===0 && !challenge;
   const late=!challenge&&run.area>=4;
   return {
     ...lesson,total,learn,settle:!challenge&&run.area===5&&w===0,
-    build:Math.ceil(total*(learn?.32:.29)),
-    rush:Math.ceil(total*(w===0?.81:w===1?.77:.74)),
+    build:Math.ceil(base*(learn?.32:.29)),
+    rush:Math.ceil(base*(w===0?.81:w===1?.77:.74)),
     rest:learn?6.6:late?7.1:w===2?5.2:5.7,
+    rushExtra:[2,3,4][w]+(challenge?1:0),
     pulse:challenge?4.6:[4.65,4.55,4.5][w],
     warning:w===2?'おおボスが くる！':'よろいの てきが くる！',
   };

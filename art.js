@@ -1,8 +1,8 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=18';
-import { backingFor, fitView, viewFor } from './viewport.js?v=18';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=18';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=19';
+import { backingFor, fitView, viewFor } from './viewport.js?v=19';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=19';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=18';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=19';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -196,7 +196,14 @@ function xpBead(ctx,x,y,r,time=0,soft=false,shadow=true) {
   if(!soft&&Math.sin(phase*.51)>.86) star(ctx,x-w*.43,cy-r*.48,r*.37,'#ffffff',null,4);
   ctx.restore();
 }
-function magnetTrail(ctx,x,y,tx,ty,soft,edge=false) {
+const magnetPaint={
+  gold:{fade:'#ffe37e00',middle:'#ffac466b',tip:'#fff6af',track:'#f9ad5270',
+    glint:'#fff8c4',dust:'#ffd279',bloom:'#fff4ba73',haze:'#ffdd5b41',end:'#ffe77500',line:'#fff4a9',edge:'#e7a33e',rim:'#b9793b'},
+  cyan:{fade:'#bcf7ff00',middle:'#64c8f28c',tip:'#efffff',track:'#529acda4',
+    glint:'#ecffff',dust:'#99eaff',bloom:'#d2ffff66',haze:'#8de9fa42',end:'#79dcff00',line:'#d6fcff',edge:'#62b9e2',rim:'#275c86'}
+};
+function magnetTrail(ctx,x,y,tx,ty,soft,edge=false,bead=false) {
+  const ink=bead?magnetPaint.cyan:magnetPaint.gold;
   const dx=tx-x,dy=ty-y,d=Math.hypot(dx,dy);
   if(d<1) return;
   const axisX=dx/d,axisY=dy/d;
@@ -205,54 +212,92 @@ function magnetTrail(ctx,x,y,tx,ty,soft,edge=false) {
   ctx.save();
   ctx.lineCap='round';
   const paint=ctx.createLinearGradient(sx,sy,x,y);
-  paint.addColorStop(0,'#ffe37e00');paint.addColorStop(.5,'#ffac466b');paint.addColorStop(1,'#fff6af');
-  for(const [w,c] of [[soft?3:9,'#f9ad5270'],[soft?1.8:4,paint]]){
+  paint.addColorStop(0,ink.fade);paint.addColorStop(.5,ink.middle);paint.addColorStop(1,ink.tip);
+  for(const [w,c] of [[soft?3:9,ink.track],[soft?1.8:4,paint]]){
     ctx.beginPath();ctx.moveTo(sx,sy);ctx.quadraticCurveTo((sx+x)/2+axisY*bend,(sy+y)/2-axisX*bend,x,y);
     ctx.lineWidth=w;ctx.strokeStyle=c;ctx.stroke();
   }
   if(!soft){
-    star(ctx,x+axisY*8,y-axisX*8,6,'#fff8c4',null,4);
-    ellipse(ctx,sx+axisY*bend*.45,sy-axisX*bend*.45,2.6,2.6,'#ffd279');
+    star(ctx,x+axisY*8,y-axisX*8,6,ink.glint,null,4);
+    ellipse(ctx,sx+axisY*bend*.45,sy-axisX*bend*.45,2.6,2.6,ink.dust);
   }
   ctx.restore();
 }
 const slotFor=(x,y)=>Math.round(x*.033+y*.018);
-function magnetAura(ctx,x,y,progress,soft,arrived=false,radius=120) {
+function magnetAura(ctx,x,y,progress,soft,arrived=false,radius=120,bead=false) {
+  const ink=bead?magnetPaint.cyan:magnetPaint.gold;
   const t=Math.max(0,Math.min(1,progress));
-  const r=soft?(arrived?40:70):arrived?31+t*94:Math.min(143,Math.max(88,radius))*(1-t*.54);
+  const r=soft?(arrived?(bead?30:40):70):arrived?(bead?24+t*63:31+t*94):Math.min(143,Math.max(88,radius))*(1-t*.54);
   const n=soft?3:arrived?8:10;
   const fade=(arrived?.86:.82)*(1-t*.91);
   ctx.save();
   ctx.globalAlpha=fade;
   const glow=ctx.createRadialGradient(x,y,1,x,y,r*1.20);
-  glow.addColorStop(0,'#fff4ba73');glow.addColorStop(.62,'#ffdd5b41');glow.addColorStop(1,'#ffe77500');
+  glow.addColorStop(0,ink.bloom);glow.addColorStop(.62,ink.haze);glow.addColorStop(1,ink.end);
   ellipse(ctx,x,y,r*1.18,r*.84,glow);
   ctx.lineCap='round';
   for(let i=0;i<n;i++){
     const a=i*TWO_PI/n-(soft?0:t*1.55);
     ctx.beginPath();ctx.ellipse(x,y,r,r*.59,0,a,a+TWO_PI/n*.65);
-    ctx.lineWidth=soft?2.0:4.7-t*2;ctx.strokeStyle=i%2?'#fff4a9':'#e7a33e';ctx.stroke();
+    ctx.lineWidth=soft?2.0:4.7-t*2;ctx.strokeStyle=i%2?ink.line:ink.edge;ctx.stroke();
     const cos=Math.cos(a),sin=Math.sin(a);
-    star(ctx,x+cos*r,y+sin*r*.59,(soft?4:8+i%3*2)*(1-t*.4),'#fff9c3','#b9793b',4);
+    star(ctx,x+cos*r,y+sin*r*.59,(soft?4:8+i%3*2)*(1-t*.4),ink.glint,ink.rim,4);
   }
   if(arrived&&!soft){
     ctx.globalAlpha=fade*.8;ctx.lineWidth=3;
-    ellipse(ctx,x,y,r*.69,r*.40,null,'#fff6ba');
+    ellipse(ctx,x,y,r*.69,r*.40,null,ink.tip);
   }
   ctx.restore();
 }
-function edgeMagnet(ctx,drop,p,frame,soft) {
+function edgeMagnet(ctx,drop,p,frame,soft,bead=false) {
   const {cx,cy,w,h}=frame;
   const dx=drop.x-p.x,dy=drop.y-p.y;
-  const left=cx+24,right=cx+w-24,top=cy+30,bottom=cy+h-34;
+  const inset=bead?43:24,left=cx+inset,right=cx+w-inset,top=cy+inset+6,bottom=cy+h-inset-10;
   const tx=dx>0?(right-p.x)/dx:dx<0?(left-p.x)/dx:Infinity;
   const ty=dy>0?(bottom-p.y)/dy:dy<0?(top-p.y)/dy:Infinity;
   const t=Math.max(0,Math.min(tx,ty));
   if(!Number.isFinite(t)) return;
   const x=p.x+dx*t,y=p.y+dy*t;
-  magnetTrail(ctx,x,y,p.x,p.y,soft,true);
-  if(soft)star(ctx,x,y,7,'#fff2ae','#b97634',4);
+  magnetTrail(ctx,x,y,p.x,p.y,soft,true,bead);
+  if(bead)xpBead(ctx,x,y,7,0,soft,false);
+  else if(soft)star(ctx,x,y,7,'#fff2ae','#b97634',4);
   else coin(ctx,x,y,7,drop.x*.035+drop.y*.012);
+}
+function chestBuffArt(ctx,player,speed,xp,moving,elapsed,soft) {
+  if(!speed&&!xp)return;
+  const {x,y}=player;
+  ctx.save();ctx.lineCap='round';
+  if(xp){
+    ctx.globalAlpha=.60;ctx.lineWidth=2.25;
+    ellipse(ctx,x,y+9,44,17,'#c6faff41','#64c3ea');
+    const n=soft?2:4;
+    for(let i=0;i<n;i++){
+      const a=i*TWO_PI/n+(soft?.3:elapsed*1.55);
+      star(ctx,x+Math.cos(a)*43,y+9+Math.sin(a)*17,soft?3.8:4.5,'#e8ffff','#447a9f',4);
+    }
+  }
+  if(speed){
+    ctx.globalAlpha=.79;
+    const theta=Math.atan2(player.ty-y,player.tx-x);
+    const dx=Math.cos(theta),dy=Math.sin(theta);
+    if(moving&&!soft){
+      const angle=Number.isFinite(theta)?theta:0,ax=Math.cos(angle),ay=Math.sin(angle);
+      for(let i=-1;i<=1;i++){
+        const front=21+Math.abs(i)*9, back=65+Math.abs(i)*13;
+        ctx.strokeStyle=i?'#d1fdff':'#53b5c9';ctx.lineWidth=i?2.2:3.8;
+        ctx.beginPath();ctx.moveTo(x-ax*front+ay*i*15,y+8-ay*front-ax*i*15);
+        ctx.quadraticCurveTo(x-ax*42+ay*i*17,y+8-ay*42-ax*i*17,x-ax*back+ay*i*20,y+8-ay*back-ax*i*20);ctx.stroke();
+      }
+    } else {
+      const dir=moving&&Number.isFinite(theta)?[dx,dy]:[1,0];
+      for(const side of [-1,1]){
+        const px=x-side*dir[1]*41,py=y+9+side*dir[0]*15;
+        stroke(ctx,[[px-11,py-5],[px-4,py],[px-11,py+5]],'#40a8b5',2.5);
+        stroke(ctx,[[px-4,py-5],[px+3,py],[px-4,py+5]],'#c7f8ec',2.2);
+      }
+    }
+  }
+  ctx.restore();
 }
 function scenery(ctx, area, width = 600, height = 650) {
   const world = worlds[area];
@@ -631,7 +676,8 @@ function defenseGround(ctx, area) {
 
 function flight(ctx, part, player, soft) {
   const bank = part.style === 'bank', spill = part.style === 'spill', stationaryTarget = bank || spill;
-  const bead=part.style==='bead', magnet=part.style==='magnet';
+  const magnetBead=part.style==='magnet-bead'||(part.style==='bead'&&part.magnet), bead=part.style==='bead'||magnetBead;
+  const magnet=part.style==='magnet'||magnetBead;
   const time = Math.max(0,Math.min(1,1-part.life/part.duration));
   const t = time ** (bank ? 1.05 : 1.65);
   const tx = stationaryTarget ? part.tx : player.x, ty = stationaryTarget ? part.ty : player.y - 17;
@@ -641,7 +687,7 @@ function flight(ctx, part, player, soft) {
   const y = part.y + (ty - part.y) * t - bend * (bank ? 62 + part.i * 4 : 27);
   ctx.save();
   ctx.globalAlpha = Math.min(1, part.life * 9);
-  if (magnet) magnetTrail(ctx,x,y,tx,ty,soft);
+  if (magnet) magnetTrail(ctx,x,y,tx,ty,soft,false,bead);
   if (!soft) {
     ellipse(ctx, x - (tx - part.x) * .10, y + 9, bead?5:8, bead?5:8, bead?'#a3eff682':'#ffdf7d92');
     star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bead?5:bank?11:8, bead?'#e5feff':'#fff3b5', null, 4);
@@ -1023,10 +1069,17 @@ export function renderer(canvas, invalidate, minimap) {
         edgeMagnet(ctx,drop,run.player,{cx,cy,w:view.width,h:view.height},soft);
       }
     }
-    for (const bead of run.beads??[]) if(visible(bead.x,bead.y,19)) {
-      const r=bead.value>=10?12:bead.value>=4?11:9.2;
-      if(bead.pulled&&!soft)ellipse(ctx,bead.x,bead.y,15,13,'#b8f5ff5c');
-      xpBead(ctx,bead.x,bead.y,r,run.elapsed,soft);
+    let beadEdges=0,beadTrails=0;
+    for (const bead of run.beads??[]) {
+      const pull=bead.magnet&&!(bead.magDelay>0);
+      if(visible(bead.x,bead.y,pull?-9:19)) {
+        if(pull&&beadTrails++<(soft?10:26))magnetTrail(ctx,bead.x,bead.y,run.player.x,run.player.y,soft,false,true);
+        const r=bead.value>=10?12:bead.value>=4?11:9.2;
+        if(bead.pulled&&!soft)ellipse(ctx,bead.x,bead.y,15,13,'#b8f5ff5c');
+        xpBead(ctx,bead.x,bead.y,r,run.elapsed,soft);
+      } else if(pull&&beadEdges++<(soft?2:5)) {
+        edgeMagnet(ctx,bead,run.player,{cx,cy,w:view.width,h:view.height},soft,true);
+      }
     }
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
       y: enemy.y, draw: () => {
@@ -1088,6 +1141,7 @@ export function renderer(canvas, invalidate, minimap) {
         ctx.restore();
       }
       if(run.blessing>0) rushAura(ctx,p,run.elapsed,soft);
+      chestBuffArt(ctx,p,run.chestSpeedUntil>run.elapsed,run.chestXpUntil>run.elapsed,moving,run.elapsed,soft);
       drawOrbit(ctx, p, run.elapsed, run.power, false, soft);
       if (spritesReady) {
         const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
@@ -1096,13 +1150,15 @@ export function renderer(canvas, invalidate, minimap) {
     } });
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
     for(const shot of effects.beams) if(visible(shot.x,shot.y,170)||visible(shot.tx,shot.ty,170)) drawShot(ctx,shot,soft);
-    let recentArrival=-1;
+    let recentArrival=-1,recentBead=-1;
     for (const part of effects.coins) {
       flight(ctx, part, p, soft);
       if(part.style==='magnet') recentArrival=Math.max(recentArrival,part.life/(part.duration||.29));
+      if(part.style==='magnet-bead'||(part.style==='bead'&&part.magnet))recentBead=Math.max(recentBead,part.life/(part.duration||.29));
     }
     // Several coins may land in the same tick. Render one shared yellow arrival pulse.
     if(recentArrival>=0)magnetAura(ctx,p.x,p.y-10,1-recentArrival,soft,true);
+    if(recentBead>=0)magnetAura(ctx,p.x,p.y-23,1-recentBead,soft,true,120,true);
     for(const spark of effects.sparks) if(visible(spark.x,spark.y,40)){
       const t=Math.max(0,1-spark.life/.24);
       const r=soft?8:8+t*20, x=spark.x,y=spark.y;

@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="18">
+<meta name="game-revision" content="19">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=18">
+<link rel="stylesheet" href="./style.css?v=19">
 </head>
 <body>
 <main id="game-shell">
@@ -38,6 +38,11 @@
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
       <span id="chain" class="chain" hidden></span>
       <div id="magnet-notice" class="magnet-notice" hidden role="status"><span class="magnet-icon" aria-hidden="true">✦</span><div><strong id="magnet-title"></strong><small id="magnet-count"></small></div></div>
+      <div id="field-buffs" class="field-buffs" hidden aria-label="たからばこの パワーアップ"><span id="speed-buff" hidden></span><span id="xp-buff" hidden></span></div>
+      <div id="boss-warning" class="boss-warning" hidden role="status" aria-label="もうすぐ ボスが くる！">
+        <div class="boss-rays" aria-hidden="true"></div><div class="boss-rings" aria-hidden="true"></div><div id="boss-sparks" class="boss-sparks" aria-hidden="true"></div>
+        <div class="boss-sash"><strong>BOSS!</strong><small>おおボスが くる！</small></div>
+      </div>
     </div>
     <header class="hud">
       <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><progress id="xp" max="14" value="0" aria-label="ビーズで たまる けいけんち"></progress></span></div>
@@ -61,6 +66,6 @@
   </div>
 </main>
 <dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=18"></script>
+<script type="module" src="./game.js?v=19"></script>
 </body>
 </html>

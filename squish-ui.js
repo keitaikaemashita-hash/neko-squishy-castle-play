@@ -1,8 +1,8 @@
-import { extraSquishSound } from './squish-sound-extra.js?v=18';
-import { glitterBurst } from './glitter-burst.js?v=18';
-import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=18';
-import { inCastle } from './engine.js?v=18';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=18';
+import { extraSquishSound } from './squish-sound-extra.js?v=19';
+import { glitterBurst } from './glitter-burst.js?v=19';
+import { drawSpecimen, releaseDepth, tactileSound } from './squish-art.js?v=19';
+import { inCastle } from './engine.js?v=19';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=19';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync}) {
   const el=id=>document.getElementById(id);

@@ -1,10 +1,10 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=18';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=18';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=19';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=19';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=18';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=18';
+import { cleanTreasure, treasureState } from './treasure.js?v=19';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=19';
 
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=18';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=19';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -40,6 +40,8 @@ function upgradeHero(run) {
   run.escortHeading=validNumber(run.escortHeading,-Math.PI,Math.PI) ? run.escortHeading : -Math.PI/2;
   run.chestGuards=validInt(run.chestGuards,0,CASTLE_RECRUIT_CAP) ? run.chestGuards : 0;
   run.chestFollowers=validInt(run.chestFollowers,0,ESCORT_RECRUIT_CAP) ? run.chestFollowers : 0;
+  if(run.wave===2 && run.enemies.some(enemy=>enemy.type==='boss'))run.bossSpawned=true;
+  run.bossAlertUntil=run.wave===2&&!run.bossSpawned&&validNumber(run.bossAlertUntil,0,run.elapsed+BOSS_ALERT_DURATION+.001)?run.bossAlertUntil:0;
   run.chestRecruitCount=validInt(run.chestRecruitCount,0,100000) ? run.chestRecruitCount : 0;
   run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
   run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
@@ -47,10 +49,13 @@ function upgradeHero(run) {
   return run;
 }
 function upgradeGroundLoot(run) {
-  for(const key of ['magCalls','magArrival','magValue','beadPickups'])
+  for(const key of ['magCalls','magArrival','magValue','magXp','beadPickups'])
     run[key]=validInt(run[key],0,1000000)?run[key]:0;
+  for(const key of ['chestSpeedUntil','chestXpUntil'])
+    run[key]=validNumber(run[key],0,run.elapsed+18.001)?run[key]:0;
   run.beads=Array.isArray(run.beads)?run.beads.slice(0,168).filter(b=>validPoint(b)&&validInt(b.value,1,1000000)&&validNumber(b.age,0,86400)).map(b=>({
-    x:b.x,y:b.y,value:b.value,age:b.age,...(b.pulled===true?{pulled:true}:{})
+    x:b.x,y:b.y,value:b.value,age:b.age,...(b.pulled===true?{pulled:true}:{}),
+    ...(b.magnet===true?{magnet:true,magDelay:validNumber(b.magDelay,0,1)?b.magDelay:0}:{})
   })):[];
   for(const coin of run.drops){
     if(coin.magnet===true)coin.magDelay=validNumber(coin.magDelay,0,1)?coin.magDelay:0;
