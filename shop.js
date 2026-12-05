@@ -1,4 +1,4 @@
-import { FURNITURE } from './furniture.js?v=29';
+import { FURNITURE } from './furniture.js?v=30';
 // This shop uses only the same local treasure wallet as ordinary toy draws.
 export const GEM_EXCHANGE = Object.freeze({coins:30,gems:6});
 export const SHOP_LEVEL_CAP = 3;
@@ -42,6 +42,12 @@ const BASE_ITEMS=[
   outf('cocoa','ココアねこ','クリームの コックぼうと チョコの ボタン。','#bb8a75','🍫','coins',35),
   outf('cloud','わたぐもねこ','ふわふわ わたぐもの ぼうし。マントに しずく。','#e8e7f8','☁','gems',9),
   outf('berry','ベリーねこ','おおきな ピンクリボンに ベリーの かざり。','#d988ca','🫐','gems',11),
+  {...outf('ink-samurai','よるの サムライ','こんいろの はおりに、ぎんの かざり。','#697ca8','🌙','coins',34), costume:true},
+  {...outf('berry-dress','いちごの ドレス','いちごの ぼうしと、ひらひらの ドレス。','#f981a4','🍓','coins',38), costume:true},
+  {...outf('gold-knight','きんの よろい','ぴかぴかの よろい。もちおうは にっこり。','#f8bf58','🛡️','gems',10), costume:true},
+  {...outf('moon-mage','つきの まほうつかい','みかづきの ぼうしと むらさきの ローブ。','#a186e3','🔮','gems',8), costume:true},
+  {...outf('mint-hoodie','ミント パーカー','ポケットつきの、らくちんな パーカー。','#6acfc0','🧢','coins',30), costume:true},
+  {...outf('takoyaki','たこやき もちおう','もちおうが まんまるの たこやきに！','#e5a160','🐙','coins',42), costume:true},
   {id:'claw',category:'weapon',name:'ねこの つめ',description:'はんい・つよさの バランスが いい。',color:'#ffc477',icon:'🐾',currency:'coins',price:0},
   {id:'wide',category:'weapon',name:'おおきな つめ',description:'いちどに もう1ぴき。1ぱつは すこし よわい。',color:'#f6a96e',icon:'🌀',currency:'coins',price:28,detail:'+1ぴき / いりょく −10%'},
   {id:'focus',category:'weapon',name:'ながい つめ',description:'はなれた てきも ひっかける。1ぱつは すこし よわい。',color:'#92dbe9',icon:'✨',currency:'gems',price:8,detail:'はんい ＋34 / いりょく −8%'},

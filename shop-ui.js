@@ -1,7 +1,7 @@
-import { furniturePicture } from './furniture.js?v=29';
-import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=29';
-import { specimens,TREASURE_COST } from './treasure.js?v=29';
-import { drawSpecimen } from './squish-art.js?v=29';
+import { furniturePicture } from './furniture.js?v=30';
+import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=30';
+import { specimens,TREASURE_COST } from './treasure.js?v=30';
+import { drawSpecimen } from './squish-art.js?v=30';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},
@@ -80,6 +80,7 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
     let cta;
     if(limit)cta='<p class="shop-plain-note">これいじょう あがらないよ</p>';
     else if(selected)cta=soldier(item)?action('shop-remove-'+item.id,'はずす','quiet','aria-label="'+safeAttr(item.name+'を はずす')+'"'):'<p class="shop-plain-note">いま つかっているよ</p>';
+    else if(has&&item.category==='weapon')cta='<p class="shop-plain-note">おさんぽの くんれんじょうで そうび</p>';
     else if(has&&decor)cta='<p class="shop-plain-note">おうちで かざれるよ</p>';
     else if(has)cta=action('shop-equip-'+item.id,soldier(item)?'はいちする':'そうびする','quiet','aria-label="'+safeAttr(item.name+(soldier(item)?'を はいちする':'を そうびする'))+'"');
     else if(!canAfford&&price>0)cta='<div class="shop-item-cta">'+cost+action('shop-buy-'+item.id,
@@ -119,7 +120,7 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
     const shelf=tab==='boost'?'':'<p class="shop-stock-count"><strong>'+items.length+'しゅるい</strong> ／ もっている '+items.filter(owned).length+'</p>'+
       '<label class="shop-filter"><input id="shop-owned-filter" type="checkbox"'+(filtering?' checked':'')+'>もっている ものだけ</label>';
     return '<div class="shop-shelf-intro"><p class="shop-tab-note" id="shop-tab-note">'+notes[tab]+'</p>'+shelf+'</div>'+
-      (filtering?'':gemGuide)+'<div class="shop-product-grid">'+shown.map(product).join('')+'</div>'+
+      (filtering?'':gemGuide)+(tab==='outfit'?['いろちがい','あたらしい ふく'].map((label,i)=>{const group=shown.filter(item=>!!item.costume===!!i);return group.length?'<h3 class="outfit-heading">'+label+'</h3><div class="shop-product-grid">'+group.map(product).join('')+'</div>':'';}).join(''):'<div class="shop-product-grid">'+shown.map(product).join('')+'</div>')+
       (shown.length?'':'<p class="shop-empty">この うりばでは まだ なにも もっていないよ。<br>「もっている ものだけ」を はずすと ぜんぶ みられるよ。</p>');
   }
   function open(before,tab='outfit',msg='',focus=''){
@@ -234,7 +235,7 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
     on('shop-confirm',()=>{
       const didBuy=apply(()=>item?buyShopItem(profile,item.id):exchangeShopGems(profile,1),item);
       const nextFocus=didBuy&&item?(['boost','furniture'].includes(item.category)?'shop-name-'+item.id:'shop-equip-'+item.id):focus;
-      const msg=didBuy?item?(item.category==='boost'?item.name+'が レベルアップ！':item.name+'を かったよ。 '+(item.category==='furniture'?'おうちで かざれるよ。':soldier(item)?'ここで はいちできるよ。':'ここで そうびできるよ。')):
+      const msg=didBuy?item?(item.category==='boost'?item.name+'が レベルアップ！':item.name+'を かったよ。 '+(item.category==='furniture'?'おうちで かざれるよ。':soldier(item)?'ここで はいちできるよ。':item.category==='weapon'?'くんれんじょうで そうびできるよ。':'ここで そうびできるよ。')):
         'ジェムが '+quantity('gems',GEM_EXCHANGE.gems)+' ふえたよ。':'できなかったよ。 おかねは へっていないよ。';
       open(before,tab,msg,nextFocus);
 

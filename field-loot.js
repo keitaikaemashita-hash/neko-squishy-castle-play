@@ -1,4 +1,4 @@
-import { FIELD } from './worlds.js?v=29';
+import { FIELD } from './worlds.js?v=30';
 
 // Skills are additive. No skill selection is required during combat.
 export const ATTACKS = Object.freeze({
@@ -110,7 +110,8 @@ export function chestCount(run) {
 export function grantTechnique(run,rng=Math.random) {
   run.techs ??= {};
   const unseen=keys.filter(k=>!run.techs[k]);
-  const choices=unseen.length?unseen:keys.filter(k=>run.techs[k]<TECH_CAP);
+  const ranked=keys.filter(k=>run.techs[k]>0&&run.techs[k]<TECH_CAP);
+  const choices=run.battlePacing===2?ranked:unseen.length?unseen:ranked;
   if(!choices.length)return null;
   const key=choices[Math.max(0,Math.min(choices.length-1,Math.floor(rng()*choices.length)))];
   return {key,rank:run.techs[key]=(run.techs[key]??0)+1};

@@ -1,16 +1,17 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=29';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=29';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=30';
+import { FIELD, toys, upgrades, worlds, trials } from './worlds.js?v=30';
 
-import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=29';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=29';
+import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=30';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=30';
 
-import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=29';
-import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=29';
-import { applyShopKit, cleanShop, shopState } from './shop.js?v=29';
+import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=30';
+import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=30';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=30';
 
-export const KEY = 'nekoSquishyCastle:2';
+// v30 clean start: ignore all pre-v30 progress. Never clear unrelated localStorage.
+export const KEY = 'nekoSquishyCastle:3';
 export const createProfile = () => ({
-  version: 2, collection: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(), home:homeState(),
+  version: 2, collection: [], magicUnlocks: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(), home:homeState(),
   settings: { math: 'auto', kanji: DEFAULT_KANJI_RATE, kanjiGrade: 'mixed', sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -51,7 +52,10 @@ function upgradeHero(run) {
   run.chestGuards=validInt(run.chestGuards,0,CASTLE_RECRUIT_CAP) ? run.chestGuards : 0;
   run.chestFollowers=validInt(run.chestFollowers,0,ESCORT_RECRUIT_CAP) ? run.chestFollowers : 0;
   if(run.wave===2 && run.enemies.some(enemy=>enemy.type==='boss'))run.bossSpawned=true;
-  run.bossAlertUntil=run.wave===2&&!run.bossSpawned&&validNumber(run.bossAlertUntil,0,run.elapsed+BOSS_ALERT_DURATION+.001)?run.bossAlertUntil:0;
+  run.midbossSpawned=run.midbossSpawned===true || (run.wave===1 && run.enemies.some(enemy=>enemy.midboss===true));
+  run.magicRush=run.magicRush===true && run.blessing>0;
+  const waiting=run.wave===2?!run.bossSpawned:run.wave===1&&!run.midbossSpawned;
+  run.bossAlertUntil=waiting&&validNumber(run.bossAlertUntil,0,run.elapsed+BOSS_ALERT_DURATION+.001)?run.bossAlertUntil:0;
   run.chestRecruitCount=validInt(run.chestRecruitCount,0,100000) ? run.chestRecruitCount : 0;
   run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
   run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
@@ -139,6 +143,7 @@ export function readProfile(storage) {
     const source = JSON.parse(storage.getItem(KEY));
     if (source?.version === 2) {
       if (Array.isArray(source.collection)) profile.collection = [...new Set(source.collection.filter(id => validInt(id, 0, toys.length - 1)))];
+      if(Array.isArray(source.magicUnlocks))profile.magicUnlocks=[...new Set(source.magicUnlocks.filter(key=>Object.hasOwn(ATTACKS,key)))];
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
@@ -153,16 +158,12 @@ export function readProfile(storage) {
         rememberHomeRecruits(profile,run);
       }
       const cfg = source.settings;
-      if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
+      if (['auto', '10', '20', 'hard'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 50, 75, 100].includes(cfg?.kanji) || (cfg?.kanji === 25 && 'kanjiGrade' in cfg)) profile.settings.kanji = cfg.kanji;
-      if (cfg?.kanjiGrade === '1') profile.settings.kanjiGrade = '1';
+      if (['1','2','3','all','mixed'].includes(cfg?.kanjiGrade)) profile.settings.kanjiGrade = cfg.kanjiGrade;
       if (typeof cfg?.sound === 'boolean') profile.settings.sound = cfg.sound;
       if (typeof cfg?.bgm === 'boolean') profile.settings.bgm = cfg.bgm;
       if (['system', 'soft'].includes(cfg?.motion)) profile.settings.motion = cfg.motion;
-    } else {
-      const legacy = JSON.parse(storage.getItem('nekoSquishyV1'));
-      if (Array.isArray(legacy?.collection)) profile.collection = [...new Set(legacy.collection.map(id => legacyToys[id]).filter(Number.isInteger))];
-      if (validInt(legacy?.learn, 0, 1000000)) profile.correct = legacy.learn;
     }
   } catch {
     // The default profile keeps the game playable if storage is broken or denied.
@@ -181,5 +182,5 @@ export function persist(storage, profile) {
 // Replaces the story in the existing slot. Rewards and preferences are retained.
 export function storyFromBeginning(profile, firstRun) {
   applyShopKit(profile,firstRun);
-  return { ...profile, run: firstRun, unlocked: 0, complete: false };
+  return { ...profile, run: firstRun, unlocked: 0, complete: false, magicUnlocks: [] };
 }

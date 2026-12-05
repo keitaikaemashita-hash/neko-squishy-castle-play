@@ -1,5 +1,5 @@
-import { materials, USES } from './treasure.js?v=29';
-import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=29';
+import { materials, USES } from './treasure.js?v=30';
+import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=30';
 
 const tau = 2*Math.PI;
 const cached=new Map();
@@ -191,6 +191,27 @@ function cracks(ctx,figure,p,wear) {
   }
   ctx.restore();
 }
+// Different substances keep their shape for different times after letting go.
+const recovery={
+  mochi:[.035,.102,.20,15,.052,5.2],jelly:[.012,.040,.11,25,.117,8.3],
+  foam:[.13,.245,.46,0,0,2.15],fur:[.055,.13,.28,0,0,4.35],
+  wax:[.020,.061,.23,10,.019,5.1],hard:[0,.022,.055,29,.018,18],
+  clear:[.019,.052,.13,22,.074,7.4],lacquer:[.066,.15,.27,11,.038,4],
+  glitter:[.024,.072,.14,21,.049,7],glow:[.085,.19,.32,9,.034,3.9],
+  mirror:[.014,.040,.095,24,.054,10],opal:[.035,.078,.16,19,.07,5.7],
+};
+export function squishRecovery(figure,age,depth,pressure,motion=0,soft=false){
+  const t=Math.max(0,age),p=materials[figure.kind];
+  const [delay,slow,tail,hz,bounce,restore]=recovery[figure.kind]??recovery.mochi;
+  const time=Math.max(0,t-delay), fade=Math.exp(-time*restore);
+  const raw=Math.exp(-time*p.release);
+  const body=depth*(raw*.72+fade*.28);
+  const spring=soft?0:depth*bounce*2.7*Math.sin(time*hz)*Math.exp(-time/(tail||.1));
+  const anchor=pressure*Math.exp(-Math.max(0,t-delay*.5)/(slow||.05));
+  const drag=Math.exp(-time*(restore+3.5))*(soft||!hz?1:Math.cos(time*hz*.72));
+  return {depth:Math.max(-.062,body-spring),pressure:anchor,pull:motion*drag,
+    rim:soft?0:pressure*fade*Math.max(0,Math.sin(Math.PI*Math.min(1,time/(tail*1.9))))};
+}
 export function releaseDepth(figure,seconds,from=1,soft=false) {
   const mat=materials[figure.kind],t=Math.max(0,seconds);
   return from*(mat.depth*Math.exp(-mat.release*t) -
@@ -365,10 +386,30 @@ function keepsakeFinish(ctx,kind,p,k,inputX,inputY) {
   }
   ctx.restore();
 }
+// Push the actual outside edge out on neighboring rows. The outline is drawn from
+// the same cached body; this is an edge-only accent, not another full-size mesh.
+function elasticShoulder(ctx,img,w,h,tx,ty,force,figure,soft){
+  const flex={mochi:1,jelly:.92,foam:.67,fur:.53,wax:.23,hard:.06,clear:.80,lacquer:.66,glitter:.61,glow:.78,mirror:.28,opal:.69}[figure.kind]??.60;
+  const blend=flex*force*(soft?.53:1);
+  if(blend<.045)return;
+  const m=ctx.getTransform().inverse(), px=(tx+1)*w/2,py=(ty+1)*h/2;
+  const x=clamp(m.a*px+m.c*py+m.e,66,334),y=clamp(m.b*px+m.d*py+m.f,85,262);
+  const toward=x<200?-1:1, edge=toward<0?0:200;
+  const middle=328*.5, stride=164/7;
+  // Only the nearer half of the body has a local bulge; the whole-body squash is already rendered.
+  for(let i=0;i<7;i++){
+    const at=middle-82+i*stride, dist=(at+stride*.5-y)/57;
+    const bump=Math.abs(dist)<1.22?Math.sin(Math.min(1,Math.abs(dist)) * Math.PI*.94)*Math.exp(-dist*dist*.65):0;
+    if(bump<.05)continue;
+    const extent=bump*blend*(flex>.80?23:14)*(Math.abs(x-200)/134*.59+.41);
+    if(extent<.5)continue;
+    ctx.drawImage(img,edge,at,200,stride+.5,edge-(toward<0?extent:0),at,200+extent,stride+.5);
+  }
+}
 // A localized lens follows the finger. Material changes its size, grain and rebound,
 // independently of the existing whole-body squash or the rare halo.
-function fingerImpression(ctx,img,path,figure,w,h,tx,ty,force,phase,age,soft){
-  if(force<.018)return;
+function fingerImpression(ctx,img,path,figure,w,h,tx,ty,force,phase,age,soft,rim){
+  if(force<.018&&rim<.018)return;
   const hard=figure.kind==='hard'||figure.kind==='wax';
   const plush=figure.kind==='fur'||figure.kind==='foam';
   const wet=figure.kind==='jelly'||['clear','lacquer','opal'].includes(figure.kind);
@@ -376,9 +417,22 @@ function fingerImpression(ctx,img,path,figure,w,h,tx,ty,force,phase,age,soft){
   const px=(tx+1)*w/2,py=(ty+1)*h/2;
   const x=clamp(inverse.a*px+inverse.c*py+inverse.e,70,330);
   const y=clamp(inverse.b*px+inverse.d*py+inverse.f,92,266);
-  const f=clamp(force,0,1)*(soft?.68:1);
+  const f=clamp(force,0,1)*(soft?.68:1), swell=clamp(rim,0,1);
   const rx=(hard?24:plush?48:53)*(0.77+f*.28),ry=rx*(phase==='drag'?.57:.76);
   ctx.save();ctx.clip(path);
+  // Render a localized texture stretch, then light the shoulder around the depression.
+  // Existing surface features stay recognizable; do not obscure the freckles/face.
+  if(!hard){
+    const side=x<200?-1:1, off=side*(rx*.91);
+    ctx.save();ctx.translate(x+off,y+ry*.24);ctx.scale(1,.64);
+    const shoulder=ctx.createRadialGradient(0,0,0,0,0,rx*.92);
+    shoulder.addColorStop(0,wet?'#fffff488':'#ffefcb85');
+    shoulder.addColorStop(.54,wet?'#f8ffff40':'#ffe2c536');
+    shoulder.addColorStop(1,'#fff2dd00');
+    ctx.globalAlpha=Math.min(.82,f*.72+swell*.86);
+    dot(ctx,0,0,rx*.92,rx*.92,shoulder);
+    ctx.restore();
+  }
   const patch=new Path2D();
   patch.ellipse(x,y,rx,ry,-.18,0,tau);
   ctx.save();ctx.clip(patch);ctx.globalAlpha=f*(hard?.18:.34);
@@ -402,13 +456,13 @@ function fingerImpression(ctx,img,path,figure,w,h,tx,ty,force,phase,age,soft){
       line(ctx,[[u*k,v*k],[u*(k-9)-v*4,v*(k-9)+u*4]],i%2?'#fff2cc9b':'#61375c83',1.5);
     }
   }
-  if(wet&&phase==='release'&&!soft&&age<.30){
-    ctx.globalAlpha=f*Math.max(0,1-age/.30)*.6;
+  if(wet&&phase==='release'&&!soft&&age<.42){
+    ctx.globalAlpha=swell*.68;
     ctx.beginPath();ctx.arc(0,0,rx*(.65+age*2.8),.2,Math.PI*1.48);ctx.lineWidth=2;ctx.strokeStyle='#f7feff';ctx.stroke();
   }
   ctx.restore();
 }
-export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, twist=0, shine=0, prep=false, soft=false, touchPhase='idle', touchAge=0, touchX=0, touchY=0, pressure=0}={}) {
+export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, twist=0, shine=0, prep=false, soft=false, touchPhase='idle', touchAge=0, touchX=0, touchY=0, pressure=0, rim=0}={}) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height, mat=materials[figure.kind],c=figure.tint;
   const scale=Math.min(w/470,h/410);
   ctx.clearRect(0,0,w,h);
@@ -456,7 +510,10 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
       dx*24+side*(extra?43:29),tug*(extra?46:28)+rebound*33);
     ctx.translate(-200,-300);
     ctx.drawImage(img,0,0);
-    if(!tiny&&!prep&&pressure>.02)fingerImpression(ctx,img,p,figure,w,h,touchX,touchY,pressure,touchPhase,touchAge,soft);
+    if(!tiny&&!prep&&(pressure>.02||rim>.02)){
+      elasticShoulder(ctx,img,w,h,touchX,touchY,pressure+rim*.37,figure,soft);
+      fingerImpression(ctx,img,p,figure,w,h,touchX,touchY,pressure,touchPhase,touchAge,soft,rim);
+    }
     cracks(ctx,figure,p,wear);
     if(prep&&!gem){
       ctx.save();ctx.clip(p);

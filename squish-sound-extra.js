@@ -236,17 +236,28 @@ function gachaTouch({tone,hiss,rng},figure,phase,{kind,sign},wear) {
     return;
   }
   if(phase==='release'){
-    if(soft){
-      hiss(.012,air,air*.41,span+.046,.18,.76,'lowpass');
-      tone(.027,body*.62,body*1.01,span*.83,.12,'sine',.031);
-    }else if(rubber){
+    // Audible texture tracks the visual return: airy slow foam, damped jelly,
+    // a stretchy mochi peel, small fibers, or a quick brittle tick.
+    if(figure.kind==='foam'){
+      hiss(.055,air*.84,air*.43,.27,.18,.76,'lowpass');
+      tone(.128,body*.63,body*1.03,.19,.114,'sine',.050);
+      hiss(.19,air*.56,air*.35,.21,.081,.74,'lowpass');
+    }else if(figure.kind==='fur'){
+      hiss(.012,air*.70,air*.36,.12,.145,1.08);
+      hiss(.097,air*.74,air*.52,.14,.083,1.26);
+      tone(.059,body*.64,body*.89,.132,.088,'sine',.026);
+    }else if(figure.kind==='jelly'){
       tone(0,body*.72,body*1.94,span,.20,'sine',.012);
-      tone(.059,body*1.34,body*.69,.129,.114,'sine',.016);
-      if(figure.kind==='jelly')tone(.113,body*1.86,body*1.26,.104,.08,'sine',.012);
+      [.059,.109,.16].forEach((d,i)=>tone(d,body*(1.43+i*.21),body*(.74+i*.07),.065,.107/(i*.65+1),'sine',.016));
       hiss(.016,air*.85,air*1.34,.087,.105,1.44);
+    }else if(figure.kind==='mochi'){
+      tone(.012,body*.67,body*1.56,.165,.192,'sine',.014,body*1.68);
+      tone(.079,body*1.25,body*.62,.14,.124,'sine',.017);
+      hiss(.031,air*.57,air*.43,.155,.112,1.04,'lowpass');
     }else{
       tone(0,body*.97,body*.54,span,.135,'triangle',.006);
       hiss(.014,air*.74,air*.63,.049,.106,1.95);
+      if(figure.kind==='wax')hiss(.071,air*.71,air*.51,.061,.087,1.55);
     }
     if(rank)tone(.046,body*(3.6+rank*.85),body*(3.95+rank),.158,.052+rank*.017);
     return;

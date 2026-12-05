@@ -1,10 +1,10 @@
-import { question } from './worlds.js?v=29';
-import { gradeAt, makeKanjiQuestion } from './kanji-quiz.js?v=29';
+import { makeMathQuestion } from './math-quiz.js?v=30';
+import { gradeAt, makeKanjiQuestion } from './kanji-quiz.js?v=30';
 
 export function fieldQuestion(area, wave, chestIndex, settings, rng = Math.random, seen = []) {
   const slot = area + wave + chestIndex;
   if (slot % 6 === 5) {
-    return { ...question('chest-math', settings, area, rng), direction:'math', prompt:'こたえを えらんでね' };
+    return makeMathQuestion(settings,area,rng);
   }
   const kanjiSlot = slot - Math.floor(slot / 6);
   const direction = kanjiSlot % 2 === 0 ? 'reading' : 'kanji';

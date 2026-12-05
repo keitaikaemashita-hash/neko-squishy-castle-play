@@ -1,4 +1,4 @@
-import { kanjiBank } from './kanji-bank.js?v=29';
+import { kanjiBank } from './kanji-bank.js?v=30';
 
 export const DEFAULT_KANJI_RATE = 75;
 
@@ -9,9 +9,11 @@ export function kanjiAt(slot, rate = DEFAULT_KANJI_RATE) {
   const cycle = cycles[rate] ?? cycles[DEFAULT_KANJI_RATE];
   return cycle[slot % cycle.length];
 }
-const mix = {1:kanjiBank.filter(word=>word[0]===1), 2:kanjiBank.filter(word=>word[0]===2)};
+const mix = Object.fromEntries([1,2,3].map(grade=>[grade,kanjiBank.filter(word=>word[0]===grade)]));
 export function gradeAt(index, gradeSetting) {
-  return gradeSetting === '1' ? 1 : index % 3 === 2 ? 2 : 1;
+  if (['1','2','3'].includes(String(gradeSetting))) return Number(gradeSetting);
+  if (gradeSetting==='all') return [1,1,2,1,2,3][index%6];
+  return index % 3 === 2 ? 2 : 1;
 }
 function shuffled(items,rng) {
   for(let i=items.length-1;i>0;i--) {
@@ -21,6 +23,7 @@ function shuffled(items,rng) {
   return items;
 }
 export function makeKanjiQuestion({grade=1,index,direction='reading',seen=[],rng=Math.random}={}) {
+  grade = mix[grade] ? Number(grade) : 1;
   const all = mix[grade];
   const available = all.filter(word => !seen.includes(word[1]));
   const pool = available.length ? available : all;
@@ -35,7 +38,8 @@ export function makeKanjiQuestion({grade=1,index,direction='reading',seen=[],rng
   const correct=reading?kana:word;
   const mark=reading?word:kana;
   return {
-    kind:'kanji', direction, grade, word, kana, prompt, correct,
+    kind:'kanji',direction,grade,word,kana,prompt,correct,
+    difficulty:grade===3?'hard':'normal',badge:grade===3?'激ムズ！':null,
     label:example.replace('□','<b>'+mark+'</b>'),
     options:shuffled([correct,...wrong],rng),
     hint:{ example, picture, alt },

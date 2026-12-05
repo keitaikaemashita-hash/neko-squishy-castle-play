@@ -3,14 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="29">
+<meta name="game-revision" content="30">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=29">
-<link rel="stylesheet" href="./shop.css?v=29">
-<link rel="stylesheet" href="./home.css?v=29">
+<link rel="stylesheet" href="./style.css?v=30">
+<link rel="stylesheet" href="./shop.css?v=30">
+<link rel="stylesheet" href="./home.css?v=30">
+<link rel="stylesheet" href="./battle-v30.css?v=30">
 </head>
 <body>
 <main id="game-shell">
@@ -22,7 +23,6 @@
       <p class="landing-line">もちおうと、おしろを まもろう！</p>
       <button type="button" class="button primary start-button" id="start" disabled>あそぶ <span aria-hidden="true">›</span></button>
       <div class="landing-toy-menu" aria-label="スクイーズ">
-        <button type="button" class="button quiet toy-entry" id="title-book"><span aria-hidden="true">🐾</span><span><strong>ぷにぷにで あそぶ</strong><small>もっている スクイーズ</small></span></button>
         <button type="button" class="button quiet chest-button toy-entry" id="title-chest"><span aria-hidden="true">🏪</span><span><strong>おみせ</strong><small>きせかえ・ぶき・たからばこ</small></span></button>
       </div>
       <button type="button" class="button quiet home-launch" id="title-room"><span aria-hidden="true">🏠</span> もちおうの おうち</button>
@@ -32,12 +32,20 @@
   <div id="battle" hidden>
     <div class="arena">
       <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。タップした ばしょへ もちおうを うごかす。やじるしキーでも うごかせます"></canvas>
-      <button type="button" id="study" class="burst study"><span aria-hidden="true">✧</span><span>まほうラッシュ</span><span id="study-charge">こたえて はつどう</span></button>
+      <aside class="battle-left" aria-label="まほうと バースト">
+        <button type="button" id="study" class="burst study" aria-label="まほうラッシュ"><span aria-hidden="true">✧</span><span id="study-charge" class="sr-only"></span><progress id="study-meter" max="12" value="0" aria-label="まほうラッシュの ゲージ"></progress></button>
+        <button type="button" id="burst" class="burst" aria-label="ぷにバースト"><span aria-hidden="true">💥</span><span id="burst-charge" class="sr-only"></span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></button>
+        <div id="cooldowns" class="cooldowns" aria-label="わざの まちじかん"></div>
+      </aside>
+      <nav class="battle-dock" aria-label="たたかいから いける ところ">
+        <button type="button" id="battle-room" aria-label="おうち"><span aria-hidden="true">🏠</span><small>おうち</small></button>
+        <button type="button" id="battle-shop" aria-label="おみせ"><span aria-hidden="true">🛍️</span><small>おみせ</small></button>
+        <button type="button" id="battle-status" aria-label="もちおうの つよさ"><span aria-hidden="true">🐱</span><small>つよさ</small></button>
+      </nav>
       <div id="banner" class="banner" aria-live="polite"></div>
-      <div id="burst" class="burst" aria-label="ぷにバーストは まんたんで じどう はつどう"><span aria-hidden="true">✦</span><span>ぷにバースト</span><span id="burst-charge">じどう 0 / 12</span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></div>
       <div id="field-chest" class="field-chest" hidden><span aria-hidden="true">🔑</span> <span id="field-chest-note">ふれると カギの もんだい</span><small id="field-chest-time" hidden></small></div>
       <canvas id="minimap" width="188" height="176" aria-hidden="true"></canvas>
-      <button type="button" id="castle-home" class="return" aria-label="おしろに もどって まほうを ためる">⌂ おしろへ</button>
+      <button type="button" id="castle-home" class="return" aria-label="おしろに もどって まほうを ためる">🏰</button>
       <div id="castle-warning" class="castle-warning" role="status" hidden><span aria-hidden="true">⚠</span> おしろが こうげき されてる！</div>
       <span id="cargo-warning" class="cargo-warning" role="status" hidden>おしろに コインを とどけよう！</span>
       <span id="otomo-rush" class="otomo-rush" role="status" hidden></span>
@@ -46,21 +54,25 @@
       <div id="field-buffs" class="field-buffs" hidden aria-label="たからばこの パワーアップ"><span id="speed-buff" hidden></span><span id="xp-buff" hidden></span></div>
       <div id="boss-warning" class="boss-warning" hidden role="status" aria-label="もうすぐ ボスが くる！">
         <div class="boss-rays" aria-hidden="true"></div><div class="boss-rings" aria-hidden="true"></div><div id="boss-sparks" class="boss-sparks" aria-hidden="true"></div>
-        <div class="boss-sash"><strong>BOSS!</strong><small>おおボスが くる！</small></div>
+        <div class="boss-sash"><strong id="warning-title">BOSS!</strong><small id="warning-subtitle">おおボスが くる！</small></div>
       </div>
     </div>
     <header class="hud">
-      <div class="place"><span id="world-name"></span><strong id="wave"></strong><span class="level-pill"><strong id="level">Lv 1</strong><progress id="xp" max="14" value="0" aria-label="ビーズで たまる けいけんち"></progress></span></div>
-      <div class="heart-status"><span aria-hidden="true" class="heart">♥</span><meter id="hp" min="0" max="100" value="100" aria-label="おしろの げんき"></meter><strong id="hp-label"></strong><span class="hero-meter"><span aria-hidden="true">🐾</span><meter id="hero-hp" min="0" max="54" value="54" aria-label="もちおうの げんき"></meter></span></div>
-      <div class="money"><span class="wallet"><small>もちもの</small><strong id="cargo">0</strong></span><span class="wallet"><small>おしろ</small><strong id="coins">0</strong></span></div>
-    </header>
-    <aside class="controls" aria-label="つよくする">
-      <div class="game-actions">
-        <button type="button" id="pause" class="button quiet">いちじていし</button>
-        <button type="button" id="book" class="button quiet" aria-label="ぷにぷにで あそぶ">ぷにぷに</button>
+      <nav class="battle-head-actions" aria-label="ゲームの そうさ">
+        <button type="button" id="pause" aria-label="いちじていし">Ⅱ</button>
+        <button type="button" id="battle-home" aria-label="タイトルに もどる">↶</button>
+      </nav>
+      <div class="place"><span id="world-name" class="sr-only"></span><strong id="wave" aria-label="たたかいの だんかい"></strong></div>
+      <div class="battle-gauges">
+        <span class="hud-bar" id="hero-gauge"><span aria-hidden="true">❤️</span><meter id="hero-hp" min="0" max="54" value="54" aria-label="もちおうの げんき"></meter></span>
+        <span class="hud-bar" id="castle-gauge"><span aria-hidden="true">🏰</span><meter id="hp" min="0" max="100" value="100" aria-label="おしろの げんき"></meter><strong id="hp-label" class="sr-only"></strong></span>
+        <span class="hud-bar" id="magic-hud"><span aria-hidden="true">🔮</span><meter id="magic-meter" min="0" max="100" value="100" aria-label="まほうゲージ"></meter><strong id="magic-label" class="sr-only"></strong></span>
+        <span class="hud-bar"><span aria-hidden="true">🫧</span><progress id="xp" max="14" value="0" aria-label="ビーズで たまる けいけんち"></progress><strong id="level" class="sr-only">Lv 1</strong></span>
       </div>
+      <div class="money"><span class="wallet" aria-label="もちものの コイン">🪙 <strong id="cargo">0</strong></span><span class="wallet" aria-label="おしろの コイン">🏰 <strong id="coins">0</strong></span></div>
+    </header>
+    <aside id="castle-tools" class="controls" aria-label="おしろで つよくする">
       <div class="forge-card">
-        <div class="magic-hud" id="magic-hud"><span>💧 まほう</span><meter id="magic-meter" min="0" max="100" value="100" aria-label="まほうゲージ"></meter><strong id="magic-label">100%</strong></div>
         <div class="forge-ranks" aria-label="いまの つよさ"><span>⚔ こうげき <strong id="rank-power">0</strong></span><span>◎ はんい <strong id="rank-friend">0</strong></span><span>♥ おしろ <strong id="rank-castle">0</strong></span></div>
         <button type="button" id="forge" class="button forge"><strong>ながく おして きょうか</strong><small id="forge-next"></small>
         <progress id="forge-meter" max="1" value="0" aria-label="ながく おす メーター"></progress></button>
@@ -70,7 +82,10 @@
     </aside>
   </div>
 </main>
-<dialog id="dialog" aria-labelledby="dialog-title"><div id="panel"></div></dialog>
-<script type="module" src="./game.js?v=29"></script>
+<dialog id="dialog" aria-labelledby="dialog-title">
+  <nav class="overlay-nav" id="overlay-nav" aria-label="もどる"><button type="button" id="overlay-back">‹ もどる</button><button type="button" id="overlay-fight">⚔ せんとうへ</button></nav>
+  <div id="panel"></div>
+</dialog>
+<script type="module" src="./game.js?v=30"></script>
 </body>
 </html>

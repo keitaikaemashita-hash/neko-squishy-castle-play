@@ -1,7 +1,8 @@
 // Game cues are synthesized independently of the unmodified, credited BGM.
-import { emptyCombatBeat, hasCombatBeat, mergeCombatBeat, planCombatAudio } from './combat-mix.js?v=29';
+import { emptyCombatBeat, hasCombatBeat, mergeCombatBeat, planCombatAudio } from './combat-mix.js?v=30';
 const TRACKS = { title: './assets/audio/title.m4a', battle: './assets/audio/battle.m4a' };
 const UI_CUES = {
+  'burst-ready': [[936,1550,0,.075,.108,'triangle'],[1980,1980,.031,.29,.084,'sine'],[2950,2730,.045,.18,.035,'sine']],
   step: [[510,690,0,.10,.050,'sine']],
   'unbox-normal': [[628,794,0,.12,.06,'sine']],
   'unbox-rare': [[700,992,0,.15,.07,'triangle'],[1047,1320,.055,.17,.06,'sine']],

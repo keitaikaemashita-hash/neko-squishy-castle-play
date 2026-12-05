@@ -12,6 +12,16 @@ export function stagePlan(run) {
   const base=(challenge?[355,416,478]:[224,288,338])[w]+(challenge?run.area*5:run.area*15);
   const lateBonus=[12,18,26][w]+run.area+(challenge?6:0);
   const total=base+lateBonus;
+  if(run.battlePacing===2){
+    const counts=challenge?[112,137,161]:[82,106,130];
+    const count=counts[w]+run.area*(challenge?3:5)+(challenge?0:Math.max(0,run.area-3)*[2,5,15][w]);
+    return {
+      ...lesson,total:count,learn:run.area===0&&w===0&&!challenge,settle:false,
+      build:Math.ceil(count*[.35,.32,.29][w]),rush:Math.ceil(count*[.73,.62,.55][w]),
+      actTimes:[[15,29,41],[14,26,43],[13,24,43]][w],bossKind:w===1?'midboss':w===2?'boss':null,
+      rushExtra:[0,2,3][w]+Number(challenge), warning:w===1?'ちゅうボスが くる！':w===2?'おおボスが くる！':'よろいの てきが くる！',
+    };
+  }
   const learn=run.area===0 && w===0 && !challenge;
   const late=!challenge&&run.area>=4;
   return {
@@ -23,6 +33,12 @@ export function stagePlan(run) {
     pulse:challenge?4.6:[4.65,4.55,4.5][w],
     warning:w===2?'おおボスが くる！':'よろいの てきが くる！',
   };
+}
+// Fixed spawn window by act. Player health, levels, loadout, and kills do not affect the schedule.
+export function spawnTimeFor(plan,index){
+  const breaks=[0,plan.build,plan.rush,plan.total], times=[.25,...plan.actTimes];
+  const i=index<plan.build?0:index<plan.rush?1:2;
+  return times[i]+(times[i+1]-times[i])*(index-breaks[i])/(breaks[i+1]-breaks[i]);
 }
 export function patternFor(run,plan,index,member) {
   const {order,style,learn,build,rush}=plan;

@@ -1,11 +1,11 @@
-import { emptyCombatBeat, recordLaunch } from './combat-mix.js?v=29';
-import { motionPower, reach, spellRow } from './battle-motion.js?v=29';
-import { battleMoment, strongestHit } from './battle-feel.js?v=29';
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=29';
+import { emptyCombatBeat, recordLaunch } from './combat-mix.js?v=30';
+import { motionPower, reach, spellRow } from './battle-motion.js?v=30';
+import { battleMoment, strongestHit } from './battle-feel.js?v=30';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=30';
 
-import { stagePlan, patternFor } from './waves.js?v=29';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=29';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=29';
+import { stagePlan, patternFor, spawnTimeFor } from './waves.js?v=30';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=30';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=30';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -22,7 +22,10 @@ export const chestXpActive = run => (run.chestXpUntil ?? 0) > run.elapsed;
 export const MAGIC_MAX=100;
 export const OTOMO_CAP=6;
 export const STAR_RUSH_SECONDS=8;
-export const STAR_BURST_INTERVAL=1.2;
+export const STAR_CHARGE_INTERVAL=1.2;
+export const STAR_BURST_INTERVAL=STAR_CHARGE_INTERVAL; // compatibility for saved timer normalization
+export const MAGIC_RUSH_SECONDS=24;
+export const magicRushActive=run=>run.blessing>8 || (run.blessing>0&&run.magicRush===true);
 export const magicLevel = run => run.magic ?? MAGIC_MAX;
 export const magicRate = run => 100/25 * Math.max(.58,1-rankFromLevel(run)*.024-(run.shopKit?.fuel??0)*.065);
 export const magicDry = run => magicLevel(run)<=0;
@@ -39,6 +42,11 @@ const CHAIN_TIME = 3.4;
 export const MAGNET_MILESTONE = 50;
 export const BOSS_ALERT_DURATION = 1.65;
 export const bossAlertActive = run => (run.bossAlertUntil ?? 0) > run.elapsed;
+export const bossAlertKind = run => bossAlertActive(run)?(run.wave===1?'midboss':'boss'):null;
+export const TECH_STAGES=Object.freeze(['orbit','fire','lightning','ice','wind','barrier']);
+const cleanTechids=ids=>Array.isArray(ids)?TECH_STAGES.filter(key=>ids.includes(key)):[];
+export const stageTechniqueReward=run=>run?.outcome==='finish'&&run.trial===null&&!run.techs?.[TECH_STAGES[run.area]]?TECH_STAGES[run.area]??null:null;
+export const techniqueUnlocks=run=>cleanTechids([...Object.keys(run?.techs??{}).filter(key=>run.techs[key]>0),stageTechniqueReward(run)]);
 const MAX_BEADS = 168;
 const MAX_COINS = 390;
 export const MAX_GEM_DROPS = 32;
@@ -78,15 +86,15 @@ function move(o, x, y, speed, dt) {
   o.x += dx * amount;
   o.y += dy * amount;
 }
-export function newRun(area, trial = null, seed = Date.now()) {
+export function newRun(area, trial = null, seed = Date.now(), unlockedTechs=[]) {
   const rule = trial === null ? null : trials[trial].rule;
   const maxHp = rule === 'fragile' ? 71 : 104;
   return {
     area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
-    shopKit:defaultShopKit(), heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: {}, techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
+    shopKit:defaultShopKit(), heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: Object.fromEntries(cleanTechids(unlockedTechs).map(key=>[key,1])), techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
-    arena: 4, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, legacyMagicRank:0, starFollowers:0, starRushUntil:0, starBurstAt:0, magic:MAGIC_MAX, clearSweep:null, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, spellAt: 0,
-    charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, bossAlertUntil:0,
+    arena: 4, battlePacing:2, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, legacyMagicRank:0, starFollowers:0, starRushUntil:0, starBurstAt:0, magic:MAGIC_MAX, clearSweep:null, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, magicRush:false, spellAt: 0,
+    charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, midbossSpawned:false, bossAlertUntil:0,
     gemSeed:seed>>>0, gemDrops:[], gemPickups:0,
     magCalls:0, magArrival:0, magValue:0, magXp:0, beadPickups:0, beads:[], chestSpeedUntil:0, chestXpUntil:0,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
@@ -114,6 +122,7 @@ export function nextWave(run) {
   run.chain = 0;
   run.chainUntil = 0;
   run.bossSpawned = false;
+  run.midbossSpawned = false;
   run.bossAlertUntil = 0;
   run.drops = [];
   // The clear settlement already banked remaining drop items.
@@ -202,11 +211,12 @@ function trackPatrol(run,fx){
   const room=escortCount(run)<OTOMO_CAP;
   if(room)run.starFollowers=(run.starFollowers??0)+1;
   else{
-    if(!starRushActive(run))run.starBurstAt=run.elapsed;
+    if(!starRushActive(run))run.starBurstAt=run.elapsed+STAR_CHARGE_INTERVAL;
+    addBurstCharge(run,3);
     run.starRushUntil=run.elapsed+STAR_RUSH_SECONDS;
   }
   fx.rings.push({x:near.x,y:near.y,radius:93,life:.52,color:'#fff0a5'});
-  fx.labels.push({x:near.x,y:near.y-38,life:1.5,text:room?'オトモが ふえた！':'8びょう ぷにラッシュ！'});
+  fx.labels.push({x:near.x,y:near.y-38,life:1.5,text:room?'オトモが ふえた！':'8びょう スピードアップ！'});
 }
 
 export function revive(run) {
@@ -235,7 +245,7 @@ export function stopMoving(run) {
   run.player.ty = run.player.y;
 }
 export const rushStart = run => stagePlan(run).rush;
-export const isRush = run => run.spawned >= rushStart(run);
+export const isRush = run => run.battlePacing===2&&run.wave>0?(run.wave===1?!!run.midbossSpawned:!!run.bossSpawned):run.spawned>=rushStart(run);
 export const tally = run => stagePlan(run).total;
 function isOpening(run, index) {
   return run.trial === null && run.wave === 0 && index < 22;
@@ -250,43 +260,48 @@ function chooseType(run, rush) {
   const lineup = worlds[run.area].lineup;
   return lineup[Math.floor(random(run) * lineup.length)];
 }
-function spawn(run, type, x, y, elite = false, rush = false) {
+function spawn(run, type, x, y, elite = false, rush = false, midboss=false) {
   const spec = TYPES[type];
   const boss = type === 'boss';
   if (boss) run.bossSpawned = true;
-  const hp = type==='tin'?spec.hp+run.area:spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
+  if(midboss)run.midbossSpawned=true;
+  const hp = midboss?131+16*run.area+37*Number(run.trial!==null):type==='tin'?spec.hp+run.area:spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
   run.enemies.push({
-    id: ++run.serial, x, y, type, elite, rush, hp, max:hp, radius: spec.radius * (elite ? 1.60 : 1.16),
+    id: ++run.serial, x, y, type, elite, rush, ...(midboss?{midboss:true}:{}), hp, max:hp, radius: spec.radius * (midboss?1.89:elite ? 1.60 : 1.16),
     speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? 1.10 : 1),
     attackAt: 0, hit: 0, slow: 0, stage: 0, cue: 0,
   });
 }
 function waveSpawns(run) {
   const plan=stagePlan(run), total=plan.total;
-  const reserveBoss=run.wave===2&&!run.bossSpawned&&run.spawned<total;
-  if(reserveBoss&&run.spawned>=Math.floor(total*.83)){
+  const compact=run.battlePacing===2;
+  const mode=compact?plan.bossKind:run.wave===2?'boss':null;
+  const stillPending=()=>mode==='midboss'?!run.midbossSpawned:mode==='boss'?!run.bossSpawned:false;
+  const reserveBoss=()=>stillPending()&&run.spawned<total;
+  const eventAt=compact?(plan.actTimes?.[1]??0):null;
+  if(reserveBoss()&&(compact?run.waveTime>=eventAt-BOSS_ALERT_DURATION:run.spawned>=Math.floor(total*.83))){
     if(!run.bossAlertUntil)run.bossAlertUntil=run.elapsed+BOSS_ALERT_DURATION;
     else if(run.elapsed>=run.bossAlertUntil){
-      // Keep the game's lane pattern instead of spawning on the hero or pausing the rush.
-      const side=patternFor(run,plan,run.spawned,0);
-      const edge=550+random(run)*131, spread=(random(run)-.5)*300;
-      spawn(run,'boss',
+      const side=patternFor(run,plan,Math.max(run.spawned,plan.rush),0);
+      const edge=mode==='midboss'?510+random(run)*74:550+random(run)*131, spread=(random(run)-.5)*300;
+      spawn(run,mode==='midboss'?'guard':'boss',
         side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread,
         side===2?gate.y+edge:side===0?gate.y-edge:gate.y+spread,
-        false,true);
+        mode==='midboss',true,mode==='midboss');
       run.spawned++;
       run.bossAlertUntil=0;
     }
   }
   const index=run.spawned;
-  if(index>=total||(reserveBoss&&!run.bossSpawned&&index>=total-1))return;
-  if(index && !run.enemies.length && index!==plan.build && index!==plan.rush) run.spawnAt=Math.min(run.spawnAt,run.waveTime+1.15);
+  if(index>=total||(reserveBoss()&&index>=total-1))return;
+  if(compact&&stillPending()&&index>=plan.rush)return;
+  if(!compact&&index && !run.enemies.length && index!==plan.build && index!==plan.rush) run.spawnAt=Math.min(run.spawnAt,run.waveTime+1.15);
   if(run.waveTime<run.spawnAt)return;
   const first=isOpening(run,index), rush=index>=plan.rush;
   const boundary=index<plan.build ? plan.build : index<plan.rush ? plan.rush : total;
   const number = plan.settle&&index<24?6:plan.learn && index===0 ? 9 : rush ? 13+run.wave+Math.floor(run.area*1.7)+Number(run.trial!==null)*2+(plan.rushExtra??0)
     : index<plan.build ? 7+run.wave+Math.floor(run.area/2) : 9+run.wave+Number(index%5===0);
-  const group=Math.min(number,boundary-index-(boundary===total&&reserveBoss&&!run.bossSpawned?1:0));
+  const group=Math.min(number,boundary-index-(boundary===total&&reserveBoss()?1:0));
   for(let i=0;i<group;i++){
     const side=patternFor(run,plan,index,i);
     const family=chooseType(run,rush);
@@ -302,7 +317,7 @@ function waveSpawns(run) {
   }
   const gap=run.spawned===plan.rush ? plan.rest : run.spawned===plan.build ? 4.8
     : first ? plan.settle?6.1:4.65 : rush ? 3.8-Math.min(5,run.area)*.065+.30*random(run) : plan.pulse*(.89+random(run)*.22);
-  run.spawnAt=run.waveTime+gap;
+  run.spawnAt=compact?spawnTimeFor(plan,run.spawned):run.waveTime+gap;
 }
 export function friendSpot(index, guard = false) {
   const angle = (index>=3 ? (index===3?.05:1.05) : index * 2 / 3 + (guard ? .17 : 1.17)) * Math.PI;
@@ -350,8 +365,9 @@ export function learnReward(run, fx, rush = false) {
     run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * .20));
     run.charge = BURST_CHARGE;
   }
-  run.blessing = Math.max(run.blessing, rush ? 16 : 8);
-  if(rush)run.magic=Math.max(magicLevel(run),60);
+  run.blessing = Math.max(run.blessing, rush ? MAGIC_RUSH_SECONDS : 8);
+  if(rush){run.magicRush=true;run.techAt={};run.spellAt=run.waveTime;}
+  if(rush)run.magic=MAGIC_MAX;
   earnXp(run, fx, rush ? 24 : 15);
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: 150, life: .55, color: '#fff0a8' });
   return true;
@@ -453,50 +469,68 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
 }
-// Skills are granted by chests, then trigger automatically on a nearby target.
+const techCadence=Object.freeze({fire:2.38,lightning:3.25,ice:1.18,wind:1.10,orbit:2.10,barrier:3.75});
+const fastSpell=run=>magicDry(run)||legacyPower(run)<2&&run.blessing<=0;
+const spellCooldown=run=>fastSpell(run)?1.50:magicRushActive(run)?.78:run.blessing>0?1.38:2.60;
+const meleeCooldown=run=>Math.max(.19,.50-.029*finePower(run)-.008*run.level-(magicRushActive(run)?.12:run.blessing>0?.06:0));
+const techCooldown=(run,key,rank)=>techCadence[key]*(rank===2?.82:1)*(magicRushActive(run)?.45:run.blessing>0?.78:1);
+export function combatCooldowns(run){
+  if(!run)return [];
+  const row=(key,group,label,rem,duration)=>{
+    const remaining=Math.max(0,rem);
+    return {key,group,label,remaining,duration,progress:clamp(1-remaining/duration,0,1)};
+  };
+  const spell=fastSpell(run);
+  return [row('scratch','melee','ひっかき',run.attack??0,meleeCooldown(run)),
+    row('spell',spell?'fast':'strong','おしろの まほう',(run.spellAt??0)-run.waveTime,spellCooldown(run)),
+    ...Object.entries(ATTACKS).filter(([key])=>run.techs?.[key]>0).map(([key,data])=>
+      row(key,['orbit','barrier'].includes(key)?'orbit':['fire','lightning'].includes(key)?'strong':'fast',data.name,
+        (run.techAt?.[key]??0)-run.waveTime,techCooldown(run,key,run.techs[key])))];
+}
+// Chests improve learned attacks; each triggers automatically when a nearby target is in range.
 const techList=Object.keys(ATTACKS);
 function chestAttacks(run,fx) {
   if(magicDry(run) || !run.enemies.length || !run.techs || !techList.some(key=>run.techs[key]>0)) return;
   const o=run.player, bonus=rankFromLevel(run)*.25+finePower(run)*.72;
-  const ready=(key,wait,action)=>{
+  const ready=(key,action)=>{
     const n=Math.min(TECH_CAP,run.techs[key]??0);
     if(n<1||run.waveTime<(run.techAt?.[key]??0))return;
     if(action(n)){
       run.techAt??={};
-      run.techAt[key]=run.waveTime+wait*(n===2?.82:1)*(run.blessing>0?.77:1);
+      run.techAt[key]=run.waveTime+techCooldown(run,key,n);
     }
   };
   for(const key of techList) switch(key){
-    case 'fire': ready(key,1.55,n=>{
+    case 'fire': ready(key,n=>{
       const e=nearest(run,o,reach(248+n*16),new Set());
       if(!e)return false;
       const close=run.enemies.filter(v=>v!==e&&distance(v,e)<reach(62+n*9)).slice(0,2+n);
-      strike(run,fx,o,e,8+n*3+bonus,'#ffa05c',key);
+      strike(run,fx,o,e,12+n*4+bonus,'#ffa05c',key);
       for(const v of close) strike(run,fx,e,v,4+n*2+bonus*.5,'#ffb067',key);
       return true;
     });break;
-    case 'lightning':ready(key,2.10,n=>{
+    case 'lightning':ready(key,n=>{
       let source=o;
       const hit=new Set();
       for(let i=0;i<2+n;i++){
         const e=nearest(run,source,reach(i===0?277:156),hit);
         if(!e)break;
-        hit.add(e.id);strike(run,fx,source,e,5+n*1.8+bonus,'#f5de7d',key);
+        hit.add(e.id);strike(run,fx,source,e,8+n*2.5+bonus,'#f5de7d',key);
         source=e;
       }
       return hit.size>0;
     });break;
-    case 'ice':ready(key,1.69,n=>{
+    case 'ice':ready(key,n=>{
       const hit=new Set();
       for(let i=0;i<n+1;i++){
         const e=nearest(run,o,reach(251),hit);
         if(!e)break;
         if(e.type!=='tin')e.slow=Math.max(e.slow??0,1.0+n*.36);
-        hit.add(e.id);strike(run,fx,o,e,5+n*2+bonus,'#9ee6ff',key);
+        hit.add(e.id);strike(run,fx,o,e,3.8+n*1.6+bonus,'#9ee6ff',key);
       }
       return hit.size>0;
     });break;
-    case 'wind':ready(key,1.92,n=>{
+    case 'wind':ready(key,n=>{
       const first=nearest(run,o,reach(278),new Set());
       if(!first)return false;
       const a=Math.atan2(first.y-o.y,first.x-o.x);
@@ -507,18 +541,18 @@ function chestAttacks(run,fx) {
         // Always push attackers away from the castle, never into the wall.
         e.x=clamp(e.x+Math.cos(angle)*d,24,width-24);
         e.y=clamp(e.y+Math.sin(angle)*d,36,height-36);
-        strike(run,fx,o,e,4+n*1.6+bonus,'#9af3cb',key);
+        strike(run,fx,o,e,3+n*1.1+bonus,'#9af3cb',key);
       }
       return swept.length>0;
     });break;
-    case 'orbit':ready(key,1.44,n=>{
-      const r=reach(137+n*19), close=run.enemies.filter(v=>distance(v,o)<r+v.radius*.33).slice(0,6);
+    case 'orbit':ready(key,n=>{
+      const r=reach(153+n*24), close=run.enemies.filter(v=>distance(v,o)<r+v.radius*.33).slice(0,12+n*4);
       if(!close.length)return false;
       fx.rings.push({x:o.x,y:o.y,radius:r,life:.49,color:'#ffe89d',style:key});
       for(const e of close) strike(run,fx,o,e,4+n*2.3+bonus,'#ffe89d',key);
       return true;
     });break;
-    case 'barrier':ready(key,3.70,n=>{
+    case 'barrier':ready(key,n=>{
       const close=run.enemies.filter(v=>distance(v,o)<reach(118)+v.radius*.35).slice(0,4+n);
       if(!close.length)return false;
       run.heroBarrier=.95+n*.56;
@@ -540,7 +574,7 @@ function hitHero(run,fx,enemy) {
     fx.rings.push({x:run.player.x,y:run.player.y,radius:68,life:.40,color:'#a3fff0',style:'barrier'});
     return;
   }
-  const damage = enemy.type==='boss' ? 12 : enemy.elite ? 8 : 4;
+  const damage = enemy.type==='boss' ? 12 : enemy.midboss?10:enemy.elite ? 8 : 4;
   run.heroHp=Math.max(0,run.heroHp-damage);
   fx.heroHit=.29;
   if (run.heroHp>0)return;
@@ -556,7 +590,7 @@ function specialSpell(run, fx) {
   if(magicDry(run)){
     if(run.waveTime>=run.spellAt && nearest(run,run.player,reach(152),new Set())){
       shoot(run,fx,run.player,152,(4+run.level*.30)*.5,'#b8bad3',1,'star');
-      run.spellAt=run.waveTime+1.90;
+      run.spellAt=run.waveTime+spellCooldown(run);
     }
     return;
   }
@@ -564,14 +598,14 @@ function specialSpell(run, fx) {
   if (power < 2 && !blessed){
     if(run.waveTime>=run.spellAt && nearest(run,run.player,reach(152),new Set())){
       shoot(run,fx,run.player,152,4+run.level*.30,'#cfecff',1,'star');
-      run.spellAt=run.waveTime+1.90;
+      run.spellAt=run.waveTime+spellCooldown(run);
     }
     return;
   }
   if (run.waveTime < run.spellAt) return;
   const origin = run.player;
   const radius = power >= 4 ? 249 : 125 + 13 * power;
-  const damage = 3 + power * 2 + Math.floor(run.level / 3) + (blessed ? 5 : 0);
+  const damage = 3 + power * 2 + Math.floor(run.level / 3) + (magicRushActive(run)?7:blessed?5:0);
   if (power >= 3 && power !== 4) {
     const color = '#b9eaff';
     shoot(run, fx, origin, radius + 45, damage + 2, color, power >= 5 ? 8 : 4, 'bolt');
@@ -584,15 +618,18 @@ function specialSpell(run, fx) {
     recordLaunch(fx.soundBeat,'orbit');
     for (const enemy of targets) hurt(run, fx, enemy, damage, color, true, 'orbit');
   }
-  run.spellAt = run.waveTime + (blessed ? 1.55 : 2.75);
+  run.spellAt = run.waveTime + spellCooldown(run);
 }
-export function releaseBurst(run, fx, star=false) {
-  if (run.outcome !== 'play' || (!star && run.charge < BURST_CHARGE)) return false;
-  if(!star)run.charge = 0;
-  const weak=magicDry(run)&&!star;
+const addBurstCharge=(run,n)=>{run.charge=Math.min(BURST_CHARGE,(run.charge??0)+n);};
+export const burstMeter = run => clamp((run.charge??0)/BURST_CHARGE,0,1);
+export const burstReady = run => run.outcome==='play'&&burstMeter(run)===1;
+export function releaseBurst(run, fx) {
+  if (!burstReady(run)) return false;
+  run.charge=0;
+  const weak=magicDry(run);
   run.bursts++;
   castPose(run,fx,run.player,nearest(run,run.player,BURST_RADIUS,new Set())??run.player);
-  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: weak?'#c4bbd2':star?'#ffe49b':'#fdb9e9', style: weak?'orbit':'burst' });
+  fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: weak?'#c4bbd2':'#fdb9e9', style: weak?'orbit':'burst' });
   for (const enemy of [...run.enemies]) {
     if (distance(enemy, run.player) > BURST_RADIUS + enemy.radius * .35) continue;
     hurt(run, fx, enemy, (20 + finePower(run) * 4 + run.level)*(weak?.5:1), weak?'#b8bad3':'#ed92cd', false, 'burst');
@@ -701,6 +738,10 @@ function defeat(run, fx, enemy, color, charge = true) {
   const jumbo = enemy.type === 'boss';
   if(jumbo){fx.bossDefeatSerial=(fx.bossDefeatSerial??0)+1;battleMoment(fx,'boss-defeat',enemy.x,enemy.y-16);}
   else {fx.soundBeat.defeats++;battleMoment(fx,'enemy-defeat',enemy.x,enemy.y-10);}
+  if(enemy.midboss){
+    fx.labels.push({x:enemy.x,y:enemy.y-24,text:'ちゅうボスを たおした！',life:1.65});
+    fx.rings.push({x:enemy.x,y:enemy.y,radius:95,life:.65,color:'#ffd38b',style:'orbit'});
+  }
   dropBead(run,enemy,jumbo ? 36 : enemy.elite ? 14 : enemy.type === 'mini' ? 1 : 2);
   if(dropsGem(run.gemSeed??run.rng,enemy)){
     const gems=run.gemDrops??=[];
@@ -708,7 +749,7 @@ function defeat(run, fx, enemy, color, charge = true) {
     gems.push({x:clamp(enemy.x,24,width-24),y:clamp(enemy.y,36,height-36),age:0});
   }
   if (enemy.type !== 'mini') run.study = Math.min(STUDY_CHARGE, run.study + (enemy.elite ? 3 : 1));
-  if (charge) run.charge = Math.min(BURST_CHARGE, run.charge + (jumbo ? 4 : 1));
+  if (charge) addBurstCharge(run,jumbo?4:1);
   run.chain = run.elapsed < run.chainUntil ? run.chain + 1 : 1;
   run.chainUntil = run.elapsed + CHAIN_TIME;
   const chainBonus = run.chain % 5 === 0 ? Math.min(6, run.chain / 5 + 1) : 0;
@@ -767,16 +808,16 @@ export function tick(run, fx, dt) {
     if(wasMagic<=30)fx.labels.push({x:p.x,y:p.y-60,life:1.25,text:'まほう まんたん！'});
   }
   run.blessing = Math.max(0, run.blessing - dt);
+  if(run.blessing===0)run.magicRush=false;
   run.heroSafe = Math.max(0,(run.heroSafe??0)-dt);
   run.heroBarrier = Math.max(0,(run.heroBarrier??0)-dt);
   run.heroHp = Math.min(heroMaxHp(run),(run.heroHp ?? heroMaxHp(run))+(inCastle(run.player)?3*dt:0));
   if (run.elapsed >= run.chainUntil) run.chain = 0;
   waveSpawns(run);
   if(starRushActive(run)&&run.elapsed>=(run.starBurstAt??0)){
-    releaseBurst(run,fx,true);
-    run.starBurstAt=run.elapsed+STAR_BURST_INTERVAL;
+    addBurstCharge(run,1);
+    run.starBurstAt=run.elapsed+STAR_CHARGE_INTERVAL;
   }
-  releaseBurst(run, fx);
   specialSpell(run, fx);
   chestAttacks(run,fx);
   run.attack -= dt;
@@ -807,9 +848,8 @@ export function tick(run, fx, dt) {
     if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
     run.allyAt=run.waveTime+(teamTrial?.68:.92);
     }
-    run.attack = Math.max(.21, .52 - .030 * finePower(run) - .008 * run.level - (run.blessing > 0 ? .09 : 0));
+    run.attack = meleeCooldown(run);
   }
-  releaseBurst(run, fx);
   depositCoins(run, fx);
   for (const enemy of [...run.enemies]) {
     const pace = (enemy.type === 'boss' ? doBossMove(run, enemy, dt) : 1) * (enemy.slow>0 ? (enemy.type==='boss'?.80:.55) : 1);

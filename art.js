@@ -1,11 +1,11 @@
-import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=29';
-import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=29';
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=29';
-import { backingFor, fitView, viewFor } from './viewport.js?v=29';
-import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins } from './engine.js?v=29';
+import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=30';
+import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=30';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=30';
+import { backingFor, fitView, viewFor } from './viewport.js?v=30';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins } from './engine.js?v=30';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=29';
-import { SHOP_ITEMS } from './shop.js?v=29';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=30';
+import { SHOP_ITEMS } from './shop.js?v=30';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -635,14 +635,32 @@ function weaponBadge(ctx,x,y,weapon,scale=1) {
   }
   ctx.restore();
 }
+const customOutfits=['ink-samurai','berry-dress','gold-knight','moon-mage','mint-hoodie','takoyaki'];
+let wardrobeSheet=null;
+const pendingWardrobeDraws=new Set();
+function wardrobeArt(invalidate){
+  if(!wardrobeSheet){
+    wardrobeSheet=new Image();
+    wardrobeSheet.onload=()=>{for(const redraw of pendingWardrobeDraws)redraw();pendingWardrobeDraws.clear();};
+    wardrobeSheet.onerror=()=>pendingWardrobeDraws.clear();
+    wardrobeSheet.src=new URL('./assets/wardrobe-v30.webp',import.meta.url).href;
+  }
+  if(!wardrobeSheet.complete&&invalidate)pendingWardrobeDraws.add(invalidate);
+  return wardrobeSheet;
+}
 function dressedHero(ctx,atlas,x,y,size,phase,outfit,weapon) {
+  const custom=customOutfits.indexOf(outfit), wardrobe=custom>=0?wardrobeArt():null;
   const recolored=recoloredHero(atlas,outfit);
-  if(recolored) {
+  if(wardrobe?.naturalWidth){
+    const cell=wardrobe.naturalWidth/3;
+    ellipse(ctx,x,y+size*.15,size*.33,size*.105,'#36283d40');
+    ctx.drawImage(wardrobe,custom%3*cell,Math.floor(custom/3)*cell,cell,cell,x-size*.5,y-size*.79+phase,size,size);
+  }else if(recolored) {
     ellipse(ctx,x,y+size*.15,size*.33,size*.105,'#36283d40');
     ctx.drawImage(recolored,x-size*.5,y-size*.79+phase,size,size);
   } else blit(ctx,atlas,'hero',x,y,size,phase);
   const scale=size/112;
-  weaponBadge(ctx,x+42*scale,y-38*scale+phase,weapon,scale*.76);
+  weaponBadge(ctx,x+48*scale,y-31*scale+phase,weapon,scale*1.24);
 }
 const soldierTiles=new WeakMap();
 const hexColor=s=>s.startsWith('#')&&s.length===7?[1,3,5].map(i=>parseInt(s.slice(i,i+2),16)):[164,192,137];
@@ -707,6 +725,7 @@ export function paintShopPreview(canvas,item) {
     previewAtlas=new Image();
     previewAtlas.src=new URL('./assets/battle-atlas.webp',import.meta.url).href;
   }
+  if(customOutfits.includes(item.id))wardrobeArt(draw);
   if(!previewAtlas.complete)previewAtlas.addEventListener('load',draw,{once:true});
   draw();return true;
 }
@@ -918,7 +937,7 @@ function drawShot(ctx, shot, soft, weapon) {
     for(let i=-1;i<=1;i++){
       ctx.beginPath();ctx.moveTo(x+nx*i*5,y+ny*i*5);
       ctx.quadraticCurveTo((x+tx)*.5+nx*spread*i,(y+ty)*.5+ny*spread*i,tx+nx*i*7,ty+ny*i*7);
-      ctx.lineWidth=weapon==='heavy'?6:4;ctx.strokeStyle=ink;ctx.stroke();
+      ctx.lineWidth=weapon==='heavy'?8:5.5;ctx.strokeStyle=ink;ctx.stroke();
       ctx.lineWidth=weapon==='heavy'?3.5:2;ctx.strokeStyle=light;ctx.stroke();
     }
     star(ctx,tx,ty,weapon==='heavy'?11:8,light,ink,4);
@@ -946,6 +965,14 @@ function rushAura(ctx, player, elapsed, soft) {
   const {x,y}=player,t=soft?0:elapsed;
   ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
   // The halo follows the cat without flashing or delaying control.
+  const rise=soft?0:(t*92)%87;
+  const aura=ctx.createRadialGradient(x,y-24,22,x,y-24,90);
+  aura.addColorStop(0,'#fff3a500');aura.addColorStop(.52,'#e3e8ff48');aura.addColorStop(.78,'#d484ff8e');aura.addColorStop(1,'#b377ff00');
+  ellipse(ctx,x,y-25,91,85,aura);
+  if(!soft){
+    ctx.save();ctx.globalAlpha=.22+.22*Math.sin(t*2)**2;ctx.lineWidth=4;
+    ellipse(ctx,x,y+15-rise,53+rise*.22,13+rise*.10,null,'#eed4ff');ctx.restore();
+  }
   ellipse(ctx,x,y-22,61,61,'#fff0a646');
   ctx.lineWidth=soft?4:6;
   ellipse(ctx,x,y+5,58,29,'#f8df8d66','#654d9d');
@@ -1353,6 +1380,7 @@ export function renderer(canvas, invalidate, minimap) {
     const { x: gx, y: gy } = FIELD.gate;
     const visible = (x, y, margin = 120) => x >= cx - margin && x <= cx + view.width + margin && y >= cy - margin && y <= cy + view.height + margin;
     const chests = fieldChests(run);
+    if(customOutfits.includes(run.shopKit?.outfit))wardrobeArt(invalidate);
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
     const layers = [];
     for(const chest of chests) if(visible(chest.x,chest.y,68)) layers.push({
@@ -1490,16 +1518,16 @@ export function renderer(canvas, invalidate, minimap) {
         ellipse(ctx,p.x,p.y+3,43,17,null,'#d26882');
         ctx.restore();
       }
-      if(run.blessing>0) rushAura(ctx,p,run.elapsed,soft);
+      if(run.magicRush) rushAura(ctx,p,run.elapsed,soft);
       chestBuffArt(ctx,p,run.chestSpeedUntil>run.elapsed,run.chestXpUntil>run.elapsed,moving,run.elapsed,soft);
-      drawOrbit(ctx, p, run.elapsed, run.power, false, soft);
+      drawOrbit(ctx, p, run.elapsed, (run.techs?.orbit??0)+1, Boolean(run.magicRush && run.techs?.orbit), soft);
       if (spritesReady) {
         const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
         const cast=effects.cast, age=cast?run.elapsed-cast.at:1;
         if(age<.32&&kingMoves.naturalWidth&&(!run.shopKit?.outfit||run.shopKit.outfit==='classic')){
           ellipse(ctx,p.x,p.y+11,37,10,'#36283d40');
           drawMotionTile(ctx,kingMoves,2,motionFrame(age,.32,soft),p.x,p.y-59,137,137,cast.left);
-          if(run.shopKit?.weapon&&run.shopKit.weapon!=='claw') weaponBadge(ctx,p.x+(cast.left?-1:1)*44,p.y-53,run.shopKit.weapon,.76);
+          if(run.shopKit?.weapon&&run.shopKit.weapon!=='claw') weaponBadge(ctx,p.x+(cast.left?-1:1)*51,p.y-53,run.shopKit.weapon,1.23);
         } else {
           // Purchased outfits keep their color and accessories throughout the cast.
           const push=age<.32&&!soft?Math.sin(Math.PI*Math.min(1,age/.32))*(cast.left?-1:1)*7:0;

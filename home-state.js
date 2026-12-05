@@ -1,6 +1,7 @@
-import { furnitureById } from './furniture.js?v=29';
-import { SHOP_ITEMS } from './shop.js?v=29';
-import { giftNormalSpecimen } from './treasure.js?v=29';
+import { furnitureById } from './furniture.js?v=30';
+import { SHOP_ITEMS } from './shop.js?v=30';
+import { toys } from './worlds.js?v=30';
+import { giftNormalSpecimen, keepsake, rarities, variantSpecimens } from './treasure.js?v=30';
 
 export const HOME_GIFT_LIMIT = 1;
 export const HOME_GRID = 18;
@@ -55,4 +56,13 @@ export function claimHomeGift(profile,soldierId){
  if(!figure)return null;
  profile.home.giftsUsed++;
  return figure;
+}
+
+export function homeShelves(profile){
+ const clear=toys.filter(toy=>profile.collection.includes(toy.id)).map(toy=>({figure:keepsake(toy),stock:1,wear:0}));
+ const gacha=variantSpecimens.flatMap(figure=>{
+  const item=profile.treasure.items[figure.id];
+  return item?.stock>0?[{figure,stock:item.stock,wear:item.wear,rarity:rarities[figure.rarity].label}]:[];
+ });
+ return {clear,gacha};
 }
