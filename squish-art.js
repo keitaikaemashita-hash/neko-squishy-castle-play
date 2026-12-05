@@ -1,4 +1,4 @@
-import { materials, USES } from './treasure.js?v=10';
+import { materials, USES } from './treasure.js?v=12';
 
 const tau = 2*Math.PI;
 const cached=new Map();
@@ -42,7 +42,7 @@ function makeBody(figure) {
   const canvas=document.createElement('canvas');
   canvas.width=400;canvas.height=328;
   const ctx=canvas.getContext('2d'),p=outline(figure), m=figure.kind, c=figure.tint;
-  const rng=rngFor(((figure.id+1)*1631457)>>>0);
+  const rng=rngFor((((figure.baseId??figure.id)+1)*1631457)>>>0);
   const gem=figure.forever;
   const g=ctx.createRadialGradient(133,103,8,205,170,218);
   g.addColorStop(0,light(c,m==='hard'?.86:.73));
@@ -157,13 +157,15 @@ function makeBody(figure) {
   return {canvas,p};
 }
 function body(figure) {
-  if(!cached.has(figure.id)) {
+  const key=figure.baseId??figure.id;
+  if(!cached.has(key)) {
     if(cached.size>=20) cached.delete(cached.keys().next().value);
-    cached.set(figure.id,makeBody(figure));
+    cached.set(key,makeBody(figure));
   }
-  return cached.get(figure.id);
+  return cached.get(key);
 }
 function cracks(ctx,figure,p,wear) {
+  wear=Math.ceil(wear*USES/(figure.uses??USES));
   if(!wear)return;
   const wax=figure.kind==='wax',hard=figure.kind==='hard';
   if(!wax && wear<7)return;
@@ -202,7 +204,53 @@ function face(ctx,figure,strength){
   ctx.beginPath();ctx.moveTo(188,191);ctx.quadraticCurveTo(200,204+s*16,212,191);
   ctx.lineCap='round';ctx.lineWidth=3.25;ctx.strokeStyle='#5f364c';ctx.stroke();
 }
-export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, shine=0}={}) {
+const rarityLight={rare:['#c5e9ff','#faf6ff','#b5bcff'],super:['#ffe0f1','#fff1ad','#bff2ec']};
+function fracture(ctx,figure,burst,soft) {
+  const kind=figure.kind,c=figure.tint,brittle=kind==='hard'||kind==='wax';
+  const {canvas:bodyCanvas}=body(figure),t=clamp(burst),ease=1-(1-t)**2;
+  const span=soft?38:brittle?104:77;
+  if(t<.48){
+    const spread=(soft?16:33)*ease;
+    ctx.save();ctx.globalAlpha=clamp(1-t*2.10);
+    for(const side of [-1,1]){
+      ctx.save();ctx.translate(side*spread,14+t*t*75);
+      if(!soft)ctx.rotate(side*t*(brittle?.81:.46));
+      const part=side<0?0:200;
+      ctx.drawImage(bodyCanvas,part,0,200,328,part-200,-300,200,328);
+      ctx.translate(-200,-300);ctx.beginPath();ctx.rect(part,0,200,328);ctx.clip();
+      face(ctx,figure,.30);ctx.restore();
+    }
+    ctx.restore();
+  }
+  if(t<.54){
+    ctx.save();ctx.globalAlpha=(1-t/.54)*.55;
+    ctx.beginPath();ctx.ellipse(0,-105,14+ease*72,10+ease*55,0,0,tau);
+    ctx.strokeStyle=brittle?'#fff1bd':'#fff8da';ctx.lineWidth=(1-t)*3;ctx.stroke();
+    ctx.restore();
+  }
+  const rng=rngFor(991827+figure.id*263),count=soft?12:kind==='fur'?21:kind==='wax'?31:23;
+  for(let i=0;i<count;i++) {
+    const a=(i/count)*tau+(rng()-.5)*.21,vel=span*(.65+rng()*1.25);
+    const x=Math.cos(a)*vel*ease,y=-110+Math.sin(a)*vel*ease-(soft?0:21)*Math.sin(t*Math.PI)+t*t*104;
+    const r=(3+rng()*9)*(1-t*.64), collar=rarityLight[figure.rarity];
+    const color=i%6===0&&collar?collar[i%3]:i%3===1?light(c,.61):i%3===0?dark(c,.25):c;
+    ctx.save();ctx.globalAlpha=clamp((1-t)*1.31);
+    ctx.translate(x,y);
+    if(!soft)ctx.rotate(a+rng()*t*4);
+    if(brittle){
+      ctx.beginPath();ctx.moveTo(-r,r*.58);ctx.lineTo(r,-r*.8);ctx.lineTo(r*.3,r);ctx.closePath();
+      ctx.fillStyle=color;ctx.fill();
+      if(!soft)line(ctx,[[-r,r*.58],[r,-r*.8]],light(c,.78),.85);
+    }else if(kind==='fur'){
+      line(ctx,[[-r,r*.25],[0,-r*.22],[r,r*.14]],color,Math.max(1,r*.36));
+    }else{
+      dot(ctx,0,0,r*(kind==='jelly'?1.18:1),r*(kind==='foam'?1:.69),color);
+      if(kind==='jelly')dot(ctx,-r*.32,-r*.19,r*.31,r*.19,'#fffdf3ab');
+    }
+    ctx.restore();
+  }
+}
+export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, tiny=false, swipe=0, lift=0, twist=0, shine=0, prep=false, soft=false}={}) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height, mat=materials[figure.kind],c=figure.tint;
   const scale=Math.min(w/470,h/410);
   ctx.clearRect(0,0,w,h);
@@ -212,39 +260,53 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
   shadow.addColorStop(0,'#2817356f');shadow.addColorStop(.56,'#2e173642');shadow.addColorStop(1,'#2e173600');
   dot(ctx,0,1,156+Math.max(depth,0)*72,30,shadow);
   if(burst>=0) {
-    const rng=rngFor(991827+figure.id*263), count=figure.kind==='fur'?22:figure.kind==='wax'?36:28;
-    for(let i=0;i<count;i++) {
-      const a=rng()*tau,vd=60+rng()*204,z=.75+rng()*1.25;
-      const x=Math.cos(a)*vd*burst,y=-112+Math.sin(a)*vd*burst - 62*Math.sin(burst*Math.PI)+burst*burst*180;
-      const r=(3+rng()*10)*(1-clamp(burst*.76));
-      ctx.save();ctx.globalAlpha=clamp((1-burst)*1.4);
-      ctx.translate(x,y);ctx.rotate(a+z*burst*8);
-      const color=i%3===1?light(c,.55):i%3===0?dark(c,.2):c;
-      if(['wax','hard'].includes(figure.kind)) {ctx.fillStyle=color;ctx.beginPath();ctx.moveTo(-r,r*.5);ctx.lineTo(r,-r*.8);ctx.lineTo(r*.35,r);ctx.fill();}
-      else dot(ctx,0,0,r,r*(figure.kind==='fur'?.36:.76),color,a);
-      ctx.restore();
-    }
+    fracture(ctx,figure,burst,soft);
   } else {
     const {canvas:img,p}=body(figure), gem=figure.forever;
-    const dx=clamp(drag,-1,1),side=clamp(swipe,-1,1), strain=Math.abs(side)+Math.abs(lift)*.32;
+    const dx=clamp(drag,-1,1),side=clamp(swipe,-1,1),tug=clamp(lift,-1,1),turn=clamp(twist,-1,1);
+    const strain=Math.abs(side), rarity=rarityLight[figure.rarity];
+    if(rarity){
+      const halo=ctx.createRadialGradient(0,-112,15,0,-112,181);
+      halo.addColorStop(0,rarity[0]+'81');halo.addColorStop(.59,rarity[2]+'58');halo.addColorStop(1,'transparent');
+      dot(ctx,0,-116,179,147,halo);
+      ctx.save();ctx.lineWidth=2.2;
+      ctx.beginPath();ctx.ellipse(0,-5,145,30,-.05,0,tau);ctx.strokeStyle=rarity[2];ctx.stroke();
+      for(let i=0;i<(figure.rarity==='super'?6:3);i++){
+        const a=i*2.1+.35,x=Math.cos(a)*164,y=-104+Math.sin(a)*97;
+        sparkle(ctx,x,y,5+i%3*2+shine*5,rarity[i%3]);
+      }
+      ctx.restore();
+    }
     if(gem && (shine>0 || figure.kind==='glow')){
       const halo=ctx.createRadialGradient(0,-116,12,0,-116,190);
       halo.addColorStop(0,light(c,.57));halo.addColorStop(1,'transparent');
       ctx.save();ctx.globalAlpha=(figure.kind==='glow'?.30:.10)+Math.min(.48,shine*.5);
       dot(ctx,0,-117,190,147,halo);ctx.restore();
     }
-    ctx.rotate(side*.19);
-    ctx.transform(1+depth*.49+strain*.15,side*.08,-dx*Math.min(.19,depth*.30)+side*.17,1-depth+Math.abs(lift)*.12,dx*25+side*30,lift*23);
+    ctx.rotate(side*.17+turn*.45);
+    ctx.transform(1+depth*.49+strain*.25-Math.abs(tug)*.08,side*.08+turn*.20,
+      -dx*Math.min(.19,depth*.30)+side*.14+turn*.23,1-depth+Math.abs(tug)*.30-Math.abs(turn)*.10,dx*24+side*29,tug*28);
     ctx.translate(-200,-300);
     ctx.drawImage(img,0,0);
     cracks(ctx,figure,p,wear);
-    if(gem){
-      const marks=figure.kind==='glitter'||figure.kind==='opal'?13:figure.kind==='glow'?11:7;
+    if(prep&&!gem){
+      ctx.save();ctx.clip(p);
+      const seam=[[192,60],[207,110],[186,145],[207,181],[193,227],[214,279]];
+      if(figure.kind==='wax'||figure.kind==='hard'){
+        line(ctx,seam,'#fff2d8',4.8);
+        line(ctx,seam.map(([x,y])=>[x-1,y]),'#623e65',1.45);
+      } else {
+        ctx.globalAlpha=.43;line(ctx,[[201,65],[193,110],[205,178],[197,221],[212,280]],light(c,.84),5.5);
+      }
+      ctx.restore();
+    }
+    if(gem||rarity){
+      const marks=rarity?(figure.rarity==='super'?10:6):figure.kind==='glitter'||figure.kind==='opal'?13:figure.kind==='glow'?11:7;
       ctx.save();ctx.clip(p);
       for(let i=0;i<marks;i++){
         const xx=81+(i*7%13)*18+side*27,yy=101+(i*43%153)+lift*12;
         ctx.globalAlpha=(tiny?.48:.40)+shine*.47*(i%2?.8:.4);
-        sparkle(ctx,xx,yy,4+(i%4)*2+shine*4,i%3===0?'#ffe7aa':'#fffcf0');
+        sparkle(ctx,xx,yy,4+(i%4)*2+shine*4,rarity?rarity[i%3]:i%3===0?'#ffe7aa':'#fffcf0');
       }
       if(shine>.01){
         ctx.globalAlpha=Math.min(.76,shine);
@@ -254,7 +316,7 @@ export function drawSpecimen(canvas,figure,{depth=0, drag=0, wear=0, burst=-1, t
       ctx.restore();
     }
     face(ctx,figure,depth);
-    if(wear>=USES-2 && (figure.kind==='jelly'||figure.kind==='mochi')) dot(ctx,295,242,7,12,'#fff3e497',-.42);
+    if(wear>=(figure.uses??USES)-2 && (figure.kind==='jelly'||figure.kind==='mochi')) dot(ctx,295,242,7,12,'#fff3e497',-.42);
   }
   ctx.restore();
 }
@@ -287,8 +349,13 @@ export function tactileSound(audio,figure,phase='press',wear=0,amount=1) {
     osc.start(at);osc.stop(at+time+.004);
   }
   if(phase==='break') {
-    for(let i=0;i<5;i++)hiss(i*.029,'bandpass',kind==='wax'||kind==='hard'?2140+i*312:680+i*174,.05+i*.01, .105-i*.012,1.5);
-    thump(0,kind==='hard'?192:128,53,.19,.079);return;
+    const brittle=kind==='wax'||kind==='hard', airy=kind==='fur'||kind==='foam';
+    const base=brittle?(kind==='wax'?2060:2990):kind==='jelly'?735:airy?410:1050;
+    const layers=kind==='wax'?6:kind==='foam'?3:4;
+    for(let i=0;i<layers;i++)hiss(i*(brittle?.023:.035),airy?'lowpass':'bandpass',base+i*(brittle?272:120),.05+i*.014, .084-i*.010,brittle?1.72:1.12);
+    thump(.004,kind==='hard'?221:kind==='jelly'?165:112,airy?55:73,.18,airy?.08:.10);
+    if(kind==='jelly'||kind==='mochi')thump(.073,265,114,.105,.038);
+    return;
   }
   const rel=phase==='release',a=clamp(amount,.48,1);
   if(phase==='swipe') {

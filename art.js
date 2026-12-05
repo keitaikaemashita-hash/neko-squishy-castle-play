@@ -1,6 +1,8 @@
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=10';
-import { backingFor, fitView, viewFor } from './viewport.js?v=10';
-import { HOME_RADIUS, allyCount, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=10';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=12';
+import { backingFor, fitView, viewFor } from './viewport.js?v=12';
+import { HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortRank, friendSpot, patrolPins, rallyActive } from './engine.js?v=12';
+
+import { CHEST_REACH, fieldChests } from './field-loot.js?v=12';
 
 const { width, height } = FIELD;
 const plum = '#56354f';
@@ -319,7 +321,16 @@ function drawBurst(ctx, effects, soft) {
     const r = soft ? ring.radius : ring.radius * (1 - (1 - progress) ** 2.5) + 4;
     ctx.save();
     ctx.globalAlpha = Math.min(1, ring.life * (big ? 2.3 : 3));
-    if (big && !soft) {
+    if(ring.style==='orbit'||ring.style==='barrier'){
+      const [dark,light]=magicColors[ring.style];
+      ctx.lineWidth=soft?3:6;
+      ellipse(ctx,ring.x,ring.y,r,r,ring.style==='barrier'?'#a9e9fc42':'#e7cdff27',dark);
+      ctx.lineWidth=2.5;ellipse(ctx,ring.x,ring.y,r*.92,r*.92,null,light);
+      for(let i=0;i<(soft?3:7);i++){
+        const a=i*TWO_PI/(soft?3:7)+(soft?0:progress*1.4);
+        magicMark(ctx,ring.style,ring.x+Math.cos(a)*r,ring.y+Math.sin(a)*r,soft?8:12,dark,light);
+      }
+    } else if (big && !soft) {
       const { x, y } = ring;
       const glow = ctx.createRadialGradient(x, y, 2, x, y, r * 1.36);
       glow.addColorStop(0, '#fff9d8c4');
@@ -360,10 +371,100 @@ function drawBurst(ctx, effects, soft) {
   }
 }
 
+const magicColors = {
+  scratch:['#a04966','#ffdcc7'], fire:['#c6443b','#ffad47'], lightning:['#6647af','#fff29a'],
+  ice:['#397ea9','#b7f5ff'], wind:['#287768','#b4f7c4'], orbit:['#6544a3','#fbe49f'],
+  barrier:['#2f6c91','#a5f5ff'],
+};
+
+function fireDrop(ctx, x, y, size, dark, light) {
+  ctx.beginPath();
+  ctx.moveTo(x, y-size);
+  ctx.quadraticCurveTo(x+size*.83,y-size*.3,x+size*.50,y+size*.47);
+  ctx.quadraticCurveTo(x,y+size*.9,x-size*.47,y+size*.5);
+  ctx.quadraticCurveTo(x-size*.71,y+size*.19,x-size*.37,y-size*.28);
+  ctx.quadraticCurveTo(x-size*.15,y-size*.11,x,y-size);
+  ctx.closePath();
+  finish(ctx,light,dark);
+}
+
+function magicMark(ctx, style, x, y, r, dark, light) {
+  if (style === 'scratch') {
+    for (let i=-1;i<=1;i++) {
+      const d=i*r*.45;
+      stroke(ctx,[[x-r*.64+d,y+r*.62],[x-r*.25+d,y-r*.38],[x+r*.19+d,y-r*.91]],dark,Math.max(2,r*.19));
+      stroke(ctx,[[x-r*.65+d,y+r*.57],[x-r*.29+d,y-r*.42],[x+r*.13+d,y-r*.92]],light,Math.max(1,r*.09));
+    }
+  } else if (style === 'fire') fireDrop(ctx,x,y,r,dark,light);
+  else if (style === 'lightning')
+    polygon(ctx,[[x-r*.46,y-r],[x+r*.38,y-r],[x-r*.12,y-r*.07],[x+r*.54,y-r*.08],[x-r*.44,y+r],[x-r*.12,y+r*.18],[x-r*.74,y+r*.18]],light,dark);
+  else if (style === 'ice') {
+    polygon(ctx,[[x,y-r],[x+r*.47,y-r*.32],[x+r*.57,y+r*.36],[x+r*.09,y+r*.80],[x-r*.49,y+r*.42],[x-r*.36,y-r*.34]],light,dark);
+    stroke(ctx,[[x,y-r],[x+r*.08,y+r*.80],[x-r*.49,y+r*.42]],'#fff9ee',1.4);
+  } else if (style === 'wind') {
+    ctx.beginPath();
+    ctx.lineWidth=Math.max(2,r*.19);
+    ctx.ellipse(x,y,r,r*.46,-.12,Math.PI*.12,Math.PI*1.79);
+    ctx.strokeStyle=dark;ctx.stroke();
+    ctx.beginPath();
+    ctx.lineWidth=Math.max(1,r*.10);
+    ctx.ellipse(x,y-2,r,r*.45,-.12,Math.PI*.12,Math.PI*1.79);
+    ctx.strokeStyle=light;ctx.stroke();
+    star(ctx,x+r*.76,y-r*.17,r*.31,light,dark,4);
+  } else if (style === 'barrier') {
+    polygon(ctx,[[x,y-r],[x+r*.72,y-r*.62],[x+r*.64,y+r*.35],[x,y+r*.93],[x-r*.64,y+r*.35],[x-r*.72,y-r*.62]],light,dark);
+    star(ctx,x,y-r*.11,r*.40,'#fffcda',dark,4);
+  } else star(ctx,x,y,r,light,dark,5);
+}
+
+function drawMagicShot(ctx, shot, soft) {
+  const {x,y,tx,ty,style,life}=shot;
+  const [dark,light]=magicColors[style];
+  const phase=soft?.65:Math.max(0,Math.min(1,1-life/(shot.duration||.24)));
+  const dx=tx-x, dy=ty-y, length=Math.hypot(dx,dy)||1, ux=dx/length, uy=dy/length;
+  const between=(t,l=0)=>[x+dx*t-uy*l,y+dy*t+ux*l];
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.lineWidth=2;
+  if(style==='scratch'){
+    ctx.save();ctx.translate(tx,ty);ctx.rotate(Math.atan2(dy,dx)+.3);
+    magicMark(ctx,style,0,0,soft?20:19+phase*11,dark,light);ctx.restore();
+  } else if(style==='lightning'){
+    const points=[between(0),between(.20,9),between(.39,-11),between(.61,9),between(.76,-7),between(1)];
+    stroke(ctx,points,dark,soft?4:8);stroke(ctx,points,light,soft?1.7:3.2);
+    magicMark(ctx,style,tx,ty,soft?8:12,dark,light);
+  } else if(style==='fire'){
+    if(!soft) for(let i=1;i<=4;i++) {
+      const [px,py]=between(.75-i*.12+phase*.16,(i%2?1:-1)*4);
+      fireDrop(ctx,px,py,12-i*1.8,dark,['#ff9259','#ffe79d'][i%2]);
+    }
+    const [px,py]=between(soft?1:.69+phase*.31);
+    magicMark(ctx,style,px,py,soft?11:16,dark,light);
+  } else if(style==='ice'){
+    stroke(ctx,[between(.22),between(1)],dark,3.5);
+    stroke(ctx,[between(.22),between(1)],light,1.7);
+    for(let i=0;i<(soft?1:3);i++){
+      const [px,py]=between(1-i*.2,i===1?-6:4);
+      magicMark(ctx,style,px,py,13-i*3,dark,light);
+    }
+  } else if(style==='wind'){
+    for(let i=0;i<(soft?1:3);i++){
+      const [px,py]=between(Math.min(1,.42+i*.24+phase*.08),(i%2?1:-1)*(3+i*3));
+      magicMark(ctx,style,px,py,soft?12:13+i*2,dark,light);
+    }
+  } else {
+    const [px,py]=between(soft?1:.68+phase*.32);
+    magicMark(ctx,style,px,py,soft?10:14,dark,light);
+  }
+}
+
 function drawShot(ctx, shot, soft) {
   ctx.save();
   ctx.globalAlpha = Math.min(1, shot.life * 7);
   const { x, y, tx, ty, color, style } = shot;
+  if (Object.hasOwn(magicColors,style)) {
+    drawMagicShot(ctx,shot,soft);
+    ctx.restore();
+    return;
+  }
   if (style === 'bolt' && !soft) {
     const points = [[x,y]];
     for (let i = 1; i < 6; i++) {
@@ -382,6 +483,25 @@ function drawShot(ctx, shot, soft) {
   else star(ctx, tx, ty, soft ? 5 : style === 'bolt' ? 10 : 7, color, null, style === 'bolt' ? 4 : 5);
   ctx.restore();
 }
+function rushAura(ctx, player, elapsed, soft) {
+  const {x,y}=player,t=soft?0:elapsed;
+  ctx.save();ctx.lineJoin='round';ctx.lineCap='round';
+  // The halo follows the cat without flashing or delaying control.
+  ellipse(ctx,x,y-22,61,61,'#fff0a646');
+  ctx.lineWidth=soft?4:6;
+  ellipse(ctx,x,y+5,58,29,'#f8df8d66','#654d9d');
+  ctx.lineWidth=2.5;
+  ellipse(ctx,x,y+5,51,24,null,'#fff3a8');
+  ctx.lineWidth=2;
+  ellipse(ctx,x,y-21,65,63,null,'#d0a5ef');
+  for(let i=0;i<(soft?3:6);i++){
+    const a=i*TWO_PI/(soft?3:6)+t*2.1;
+    const px=x+Math.cos(a)*59,py=y-24+Math.sin(a)*44;
+    star(ctx,px,py,soft?7:8+Math.cos(t*4+i)*3,i%2?'#c7fff0':'#fff7bb','#7851ad',4);
+  }
+  ctx.restore();
+}
+
 function drawOrbit(ctx, player, elapsed, power, blessed, soft) {
   if (power < 2 && !blessed) return;
   ctx.save();
@@ -495,12 +615,72 @@ function patrolPointer(ctx, pin, frame, elapsed, soft) {
   ctx.restore();
 }
 
+function chestMarker(ctx,x,y,size,opened=false) {
+  ctx.save();ctx.lineJoin='round';ctx.lineWidth=Math.max(1,size*.12);
+  const dark=opened?'#5e5868':'#533c66';
+  const edge=opened?'#bbb3bb':'#fff2b5';
+  box(ctx,x-size,y-size*.57,size*2,size*1.28,size*.21,dark,edge);
+  box(ctx,x-size*.86,y-size*.72,size*1.72,size*.78,size*.32,opened?'#9f8b9b':'#f4b65d',edge);
+  stroke(ctx,[[x-size*.82,y+size*.09],[x+size*.82,y+size*.09]],dark,Math.max(1,size*.13));
+  box(ctx,x-size*.23,y-size*.10,size*.46,size*.52,size*.12,opened?'#d9c8d1':'#fff2a0',dark);
+  ctx.restore();
+}
+
+function fieldChestArt(ctx,chest,near,time,soft) {
+  const {x,y,opened}=chest;
+  ctx.save();ctx.translate(x,y);
+  ctx.lineJoin='round';
+  ctx.lineWidth=near?3:2;
+  ellipse(ctx,0,4,near?42:35,near?18:16,opened?'#65545950':'#f7d57385',near?'#9b5f36':null);
+  if(!opened){
+    const wave=soft?0:Math.sin(time*3+x*.035)*2.5;
+    ellipse(ctx,0,-11,36,31,'#ffe48e58');
+    ctx.translate(0,wave);
+    box(ctx,-25,-22,50,34,8,'#9b592c','#533950');
+    box(ctx,-25,-33,50,25,10,'#f5ae53','#59384b');
+    box(ctx,-24,-16,48,6,2,'#ffe396','#93608a');
+    for(const a of [-18,14]) box(ctx,a,-31,5,40,1,'#ffe092','#8d5d38');
+    box(ctx,-9,-19,18,18,4,'#fff0a5','#724637');
+    ellipse(ctx,0,-11,2.9,2.9,'#694049');
+    box(ctx,-1.2,-9,2.4,4.4,.8,'#6d4545');
+    if(!soft || near) {
+      const pulse=soft?0:Math.sin(time*4+y*.028)*2;
+      star(ctx,-33,-39,5.5+pulse,'#fff2bd','#8e5d49',4);
+      star(ctx,33,-21,6-pulse,'#fff2bd','#8e5d49',4);
+    }
+  } else {
+    box(ctx,-25,-32,48,18,6,'#ae8876','#65515b');
+    box(ctx,-25,-17,50,29,8,'#ad8e7a','#604c5b');
+    ellipse(ctx,0,-15,21,6,'#665663','#665663');
+    box(ctx,-7,-12,14,11,3,'#d3b890','#745963');
+  }
+  ctx.restore();
+}
+
+function chestPointer(ctx,chest,frame) {
+  const {cx,cy,w,h,scale}=frame;
+  const dx=chest.x-cx-w*.5,dy=chest.y-cy-h*.5;
+  const mx=Math.min(75,w*.20),my=Math.min(99,h*.24);
+  const ratio=Math.min(1,(w*.5-mx)/(Math.abs(dx)||1),(h*.5-my)/(Math.abs(dy)||1));
+  const x=cx+w*.5+dx*ratio;
+  let y=cy+h*.5+dy*ratio;
+  if((x-cx)*scale>w*scale-190)
+    y=Math.max(cy+Math.min(140/scale,h*.34),Math.min(y,cy+h-Math.min(165/scale,h*.34)));
+  const a=Math.atan2(chest.y-y,chest.x-x);
+  ctx.save();ctx.lineWidth=2;
+  ellipse(ctx,x,y,19,19,'#624454','#fff2b5');
+  chestMarker(ctx,x,y-1,11);
+  ctx.translate(x,y);ctx.rotate(a);
+  polygon(ctx,[[17,-6],[27,0],[17,6]],'#ffe19c','#624454');
+  ctx.restore();
+}
+
 function mapDrawer(canvas) {
   if (!canvas) return () => {};
   const ctx = canvas.getContext('2d');
   const w = canvas.width, h = canvas.height, pad = 12;
   const mx = x => pad + x / width * (w - pad * 2), my = y => pad + y / height * (h - pad * 2);
-  return (run, cx, cy, view, soft) => {
+  return (run, cx, cy, view, soft, chests) => {
     const x = mx(FIELD.gate.x), y = my(FIELD.gate.y);
     ctx.clearRect(0, 0, w, h);
     stroke(ctx, [[x, pad], [x, h - pad]], '#f3ddb07a', 5);
@@ -511,6 +691,7 @@ function mapDrawer(canvas) {
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
       enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : '#f68d7e');
+    for(const chest of chests) chestMarker(ctx,mx(chest.x),my(chest.y),chest.opened?5:9,chest.opened);
     star(ctx, x, y, 12, '#ffdaa1', '#433248', 4);
     if (run.waveTime >= 4 && !rallyActive(run)) for (const pin of patrolPins(run)) {
       const x = mx(pin.x), y = my(pin.y), visited = run.patrolMask & pin.bit;
@@ -550,17 +731,72 @@ function castleDetails(ctx,run,soft){
     ellipse(ctx,x,y,HOME_RADIUS+9,HOME_RADIUS+9,null,'#84f2d9');
   }
 }
-function allyGear(ctx,spot,rank,extra){
-  if(rank>=4||extra){
-    const x=spot.x+19,y=spot.y-6;
-    polygon(ctx,[[x-12,y-11],[x+2,y-15],[x+13,y-9],[x+12,y+5],[x+1,y+16],[x-10,y+7]],extra?'#91f5db':rank>=9?'#c6b0fc':'#fbd698','#705067');
-    star(ctx,x+1,y-.5,5,rank>=7||extra?'#fff8bd':'#965778',null,4);
+const crewColors = {
+  escort: [['#317666','#9ff0c9'],['#4e5896','#bcd4ff'],['#975281','#f9b5d1'],['#8d622e','#ffe59b']],
+  defender: [['#65447a','#e6b8fa'],['#764624','#f7bd85'],['#336777','#a5e7ee'],['#774051','#ffc8bd']],
+  fort: [['#895832','#ffe08d']],
+  rally: [['#32685d','#8cebd1']],
+};
+
+function levelHalo(ctx, spot, level, side, ink, glow, soft, elapsed, boosted=false) {
+  const rank=Math.max(0,Math.min(11,(level??1)-1));
+  const main=side==='hero';
+  const r=(main?40:27)+rank*(main?2.50:1.75);
+  const ry=r*(main?.38:.32);
+  const y=spot.y+(main?9:12);
+  ctx.save();
+  ctx.globalAlpha=boosted?.79:main?.90:.84;
+  ctx.lineWidth=2+rank*.095;
+  ellipse(ctx,spot.x,y,r,ry,rank>=5?glow+'35':glow+'23',ink);
+  ctx.lineWidth=1.5;
+  ellipse(ctx,spot.x,y,r*.88,ry*.82,null,glow);
+  if(rank>=4){
+    const n=rank>=8?4:2;
+    for(let i=0;i<n;i++){
+      const a=(soft?-.4:elapsed*.76)+i*TWO_PI/n;
+      const x=spot.x+Math.cos(a)*r, py=y+Math.sin(a)*ry;
+      star(ctx,x,py,(main?4.2:3.3)+rank*.17,glow,ink,4);
+    }
   }
-  if(rank>=7){
-    const x=spot.x,y=spot.y-61;
-    polygon(ctx,[[x-14,y+8],[x-13,y-3],[x-6,y+1],[x,y-8],[x+6,y+1],[x+13,y-3],[x+14,y+8]],rank>=10?'#ffdb80':'#d7edff',plum);
-    if(rank>=10) star(ctx,x,y+1,4,'#ea98c2',null,4);
+  ctx.restore();
+}
+
+function allyGear(ctx,role,x,y,rank,i,ink,accent) {
+  ctx.save();ctx.translate(x,y);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=2.3;
+  if(role==='escort'){
+    // Individual expedition hats: leaf, star, bow, and sun.
+    box(ctx,-16,-58,32,10,5,accent,ink);
+    if(i%4===0){
+      polygon(ctx,[[-15,-56],[-16,-67],[-5,-66],[-6,-61],[-12,-54]],accent,ink);
+      stroke(ctx,[[-14,-63],[-9,-57]],ink,1.4);
+    } else if(i%4===1) star(ctx,-11,-60,9,accent,ink,5);
+    else if(i%4===2) {
+      polygon(ctx,[[-14,-62],[-22,-69],[-22,-54],[-14,-57],[-6,-53],[-6,-68]],accent,ink);
+      ellipse(ctx,-14,-60,3,3,accent,ink);
+    } else {
+      star(ctx,-11,-61,10,accent,ink,8);
+      ellipse(ctx,-11,-61,4,4,ink);
+    }
+    polygon(ctx,[[1,-18],[26,-22],[28,-7],[17,6],[7,-1]],accent,ink);
+    star(ctx,16,-10,6,'#fff6d5',ink,4);
+    if(rank>=7) box(ctx,4,-2,22,5,2,'#fff6da',ink);
+  } else if(role==='defender'){
+    // The stationary cats have little crenellated caps, a keep insignia and a banner.
+    polygon(ctx,[[-18,-55],[-18,-68],[-11,-68],[-11,-62],[-4,-62],[-4,-70],[4,-70],[4,-62],[11,-62],[11,-68],[18,-68],[18,-55]],accent,ink);
+    stroke(ctx,[[-14,-56],[14,-56]],ink,1.3);
+    stroke(ctx,[[28,6],[28,-54]],ink,3);
+    polygon(ctx,[[29,-54],[48,-50],[44,-41],[29,-43]],accent,ink);
+    box(ctx,2,-17,20,20,5,accent,ink);
+    box(ctx,8,-12,8,15,1,ink);
+    box(ctx,7,-13,10,3,1,ink);
+  } else {
+    star(ctx,0,-62,8,accent,ink,4);
+    if(role==='rally'){
+      polygon(ctx,[[7,-15],[23,-18],[23,-4],[15,7],[7,2]],accent,ink);
+      stroke(ctx,[[10,-7],[20,-7]],ink,1.7);
+    }
   }
+  ctx.restore();
 }
 export function renderer(canvas, invalidate, minimap) {
   const drawMap = mapDrawer(minimap);
@@ -624,8 +860,12 @@ export function renderer(canvas, invalidate, minimap) {
     ctx.drawImage(landscape, cx, cy, view.width, view.height, cx, cy, view.width, view.height);
     const { x: gx, y: gy } = FIELD.gate;
     const visible = (x, y, margin = 120) => x >= cx - margin && x <= cx + view.width + margin && y >= cy - margin && y <= cy + view.height + margin;
+    const chests = fieldChests(run);
     const spritesReady = atlas.complete && atlas.naturalWidth > 0;
     const layers = [];
+    for(const chest of chests) if(visible(chest.x,chest.y,68)) layers.push({
+      y:chest.y+3,draw:()=>fieldChestArt(ctx,chest,!chest.opened&&Math.hypot(run.player.x-chest.x,run.player.y-chest.y)<=CHEST_REACH,run.elapsed,soft),
+    });
     if (visible(gx, gy, 185)) layers.push({ y: gy + 32, draw: () => {
       castleDetails(ctx,run,soft);
       if (keep.complete && keep.naturalWidth > 0) {
@@ -673,21 +913,26 @@ export function renderer(canvas, invalidate, minimap) {
         else jelly(ctx,enemy,run.elapsed,run.area,soft);
       },
     });
-    const helpers = (count, guard, extra=false) => {
-      for (let i = 0; i < count; i++) {
-        const spot = friendSpot(i+(extra?3:0), guard);
-        if (!visible(spot.x, spot.y)) continue;
-        layers.push({ y: spot.y, draw: () => {
-          if (spritesReady) blit(ctx,atlas,'friend',spot.x,spot.y,guard ? 77 : 87);
-          else cat(ctx,spot.x,spot.y,false,run.elapsed,false,0);
-          if (guard) star(ctx, spot.x, spot.y - 61, 8, extra?'#abffe7':'#ffe187', plum, 4);
-          if(!guard||extra)allyGear(ctx,spot,forgeRank(run,'friend'),extra);
-        } });
+    const rank=forgeRank(run,'friend');
+    const addCrew = (role,count,spotAt) => {
+      for(let i=0;i<count;i++){
+        const spot=spotAt(i);
+        if(!visible(spot.x,spot.y))continue;
+        const colors=crewColors[role], [ink,accent]=colors[i%colors.length];
+        layers.push({y:spot.y,draw:()=>{
+          const trotting=role==='escort'&&!soft&&moving;
+          const hop=trotting?-Math.abs(Math.sin(run.elapsed*17+i*.9))*4:0;
+          levelHalo(ctx,spot,run.level,role,ink,accent,soft,run.elapsed+i*.43);
+          if(spritesReady)blit(ctx,atlas,'friend',spot.x,spot.y,role==='escort'?88:77,hop);
+          else cat(ctx,spot.x,spot.y+hop,false,run.elapsed,false,0);
+          allyGear(ctx,role,spot.x,spot.y+hop,rank,i,ink,accent);
+        }});
       }
     };
-    helpers(allyCount(run),false);
-    helpers(fortRank(run.deposited),true);
-    if(rallyActive(run))helpers(2,true,true);
+    addCrew('escort',escortCount(run),i=>escortSpot(run,i));
+    addCrew('defender',chestGuardCount(run),lootGuardSpot);
+    addCrew('fort',fortRank(run.deposited),i=>friendSpot(i,true));
+    if(rallyActive(run))addCrew('rally',2,i=>friendSpot(i+3,true));
     const p = run.player;
     const traveling = Math.hypot(p.tx - p.x, p.ty - p.y) > 3;
     if (traveling && !moving) {
@@ -707,19 +952,45 @@ export function renderer(canvas, invalidate, minimap) {
     }
 
     layers.push({ y: p.y, draw: () => {
-      drawOrbit(ctx, p, run.elapsed, run.power, run.blessing > 0, soft);
+      levelHalo(ctx,p,run.level,'hero','#8a5735','#ffe190',soft,run.elapsed,run.blessing>0);
+      if(run.heroBarrier>0){
+        ctx.save();
+        ctx.lineWidth=soft?2:4;
+        ellipse(ctx,p.x,p.y-30,61,60,'#b3ede936','#82d7d8');
+        if(!soft) ellipse(ctx,p.x,p.y-30,66,64,null,'#c9acf4');
+        ctx.restore();
+      }
+      if(effects.heroHit>0){
+        ctx.save();ctx.globalAlpha=Math.min(.9,effects.heroHit*4);
+        ctx.lineWidth=4;
+        ellipse(ctx,p.x,p.y+3,43,17,null,'#d26882');
+        ctx.restore();
+      }
+      if(run.blessing>0) rushAura(ctx,p,run.elapsed,soft);
+      drawOrbit(ctx, p, run.elapsed, run.power, false, soft);
       if (spritesReady) {
         const phase = !soft && moving ? Math.abs(Math.sin(run.elapsed * 18)) * -7 : 0;
         blit(ctx,atlas,'hero',p.x,p.y,112,phase);
       } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
     } });
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
-    for (const shot of effects.beams) drawShot(ctx, shot, soft);
+    for(const shot of effects.beams) if(visible(shot.x,shot.y,170)||visible(shot.tx,shot.ty,170)) drawShot(ctx,shot,soft);
     for (const part of effects.coins) flight(ctx, part, p, soft);
     for(const spark of effects.sparks) if(visible(spark.x,spark.y,40)){
       const t=Math.max(0,1-spark.life/.24);
       const r=soft?8:8+t*20, x=spark.x,y=spark.y;
       ctx.save();ctx.globalAlpha=Math.min(.88,spark.life*6);
+      if(Object.hasOwn(magicColors,spark.style)){
+        const [dark,light]=magicColors[spark.style];
+        ctx.lineWidth=2;
+        ellipse(ctx,x,y,r*.89,r*.58,null,spark.shell?'#91d7ef':light);
+        magicMark(ctx,spark.style,x,y,soft?7:11+(1-t)*5,dark,light);
+        if(!soft) for(let i=0;i<3;i++){
+          const a=i*TWO_PI/3-.75;
+          star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r,Math.max(1.5,4.5*(1-t)),light,dark,4);
+        }
+        ctx.restore();continue;
+      }
       if(!soft){
         ctx.lineWidth=2;
         ellipse(ctx,x,y,r*1.10,r*.75,null,spark.shell?'#e7f9ff':spark.color);
@@ -744,11 +1015,18 @@ export function renderer(canvas, invalidate, minimap) {
     }
 
     if (!compactPixels || run.elapsed < lastMapAt || run.elapsed - lastMapAt >= 1/15) {
-      drawMap(run, cx, cy, view, soft);
+      drawMap(run, cx, cy, view, soft, chests);
       lastMapAt = run.elapsed;
     }
     for(const pin of pins) if (!(run.patrolMask&pin.bit) && !isOnscreen(pin))
       patrolPointer(ctx,pin,{cx,cy,w:view.width,h:view.height,scale:uiScale},run.elapsed,soft);
+    let nearestChest, chestDist=Infinity;
+    for(const chest of chests){
+      if(chest.opened||isOnscreen({x:chest.x,y:chest.y+23})) continue;
+      const dist=Math.hypot(chest.x-p.x,chest.y-p.y);
+      if(dist<chestDist){ nearestChest=chest;chestDist=dist; }
+    }
+    if(nearestChest) chestPointer(ctx,nearestChest,{cx,cy,w:view.width,h:view.height,scale:uiScale});
     for (const label of effects.labels) {
       ctx.save();
       ctx.font = '900 25px system-ui';

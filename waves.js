@@ -11,11 +11,12 @@ export function stagePlan(run) {
   const lesson=lessons[run.area], w=run.wave, challenge=run.trial!==null;
   const total=(challenge?[355,416,478]:[224,288,338])[w]+(challenge?run.area*5:run.area*15);
   const learn=run.area===0 && w===0 && !challenge;
+  const late=!challenge&&run.area>=4;
   return {
-    ...lesson,total,learn,
+    ...lesson,total,learn,settle:!challenge&&run.area===5&&w===0,
     build:Math.ceil(total*(learn?.32:.29)),
     rush:Math.ceil(total*(w===0?.81:w===1?.77:.74)),
-    rest:learn?6.6:w===2?5.2:5.7,
+    rest:learn?6.6:late?7.1:w===2?5.2:5.7,
     pulse:challenge?4.6:[4.65,4.55,4.5][w],
     warning:w===2?'おおボスが くる！':'よろいの てきが くる！',
   };
@@ -29,6 +30,9 @@ export function patternFor(run,plan,index,member) {
     const first=index<24?0:1;
     return member%7===6&&index>=24 ? order[first+1] : order[first];
   }
+  // Open the final area with visible lanes and give time to bank the first coins.
+  // Its regular formation still rotates across four directions from then on.
+  if(plan.settle&&index<24)return order[(Math.floor(index/12)+(member===5?1:0))%4];
   const active=(style==='one'&&run.wave>0)?'opposed':style;
   const patterns={
     one:[0,0,0,0,2,0,0,1,3,0],

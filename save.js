@@ -1,7 +1,8 @@
-import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE } from './engine.js?v=10';
-import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=10';
+import { BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, heroMaxHp } from './engine.js?v=12';
+import { FIELD, toys, upgrades, worlds, trials, legacyToys } from './worlds.js?v=12';
 
-import { cleanTreasure, treasureState } from './treasure.js?v=10';
+import { cleanTreasure, treasureState } from './treasure.js?v=12';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP } from './field-loot.js?v=12';
 
 export const KEY = 'nekoSquishyCastle:2';
 export const createProfile = () => ({
@@ -24,6 +25,22 @@ function upgradeProgress(run) {
   run.patrolReady=run.patrolMask===3&&run.patrolReady===true;
   run.calls=valid(run.calls,1000000)?run.calls:0;
   run.rallyUntil=validNumber(run.rallyUntil,0,86400)?run.rallyUntil:0;
+  return run;
+}
+function upgradeHero(run) {
+  const max=heroMaxHp(run);
+  run.heroHp=validNumber(run.heroHp,0,max) ? run.heroHp : max;
+  run.heroFalls=validInt(run.heroFalls,0,100000) ? run.heroFalls : 0;
+  run.heroSafe=validNumber(run.heroSafe,0,8) ? run.heroSafe : 0;
+  run.heroBarrier=validNumber(run.heroBarrier,0,8) ? run.heroBarrier : 0;
+  run.fieldOpened=validInt(run.fieldOpened,0,31) ? run.fieldOpened & (run.wave===0?15:31) : 0;
+  run.escortHeading=validNumber(run.escortHeading,-Math.PI,Math.PI) ? run.escortHeading : -Math.PI/2;
+  run.chestGuards=validInt(run.chestGuards,0,CASTLE_RECRUIT_CAP) ? run.chestGuards : 0;
+  run.chestFollowers=validInt(run.chestFollowers,0,ESCORT_RECRUIT_CAP) ? run.chestFollowers : 0;
+  run.chestRecruitCount=validInt(run.chestRecruitCount,0,15) ? run.chestRecruitCount : 0;
+  run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
+  run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
+  for(const e of run.enemies) e.slow=validNumber(e.slow,0,8) ? e.slow : 0;
   return run;
 }
 function upgradeArena(run) {
@@ -88,7 +105,7 @@ export function readProfile(storage) {
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
       if (validInt(source.correct, 0, 1000000)) profile.correct = source.correct;
-      if (validRun(source.run)) profile.run = upgradeArena(source.run);
+      if (validRun(source.run)) profile.run = upgradeHero(upgradeArena(source.run));
       const cfg = source.settings;
       if (['auto', '10', '20'].includes(cfg?.math)) profile.settings.math = cfg.math;
       if ([0, 25, 50].includes(cfg?.kanji)) profile.settings.kanji = cfg.kanji;

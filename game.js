@@ -1,17 +1,19 @@
-import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=10';
+import { dotGroups, question, toys, trials, FIELD, worlds } from './worlds.js?v=12';
 import {
-  BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, newRun, nextWave,
+  BURST_CHARGE, STUDY_CHARGE, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, scoutCount, canCallRally, callRally, rallyActive, rallyCost,
-  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
-} from './engine.js?v=10';
-import { renderer } from './art.js?v=10';
-import { persist, readProfile, storyFromBeginning } from './save.js?v=10';
-import { canOpen, keepsake, openChest, stashLoot } from './treasure.js?v=10';
-import { drawSpecimen } from './squish-art.js?v=10';
-import { toyRoom } from './squish-ui.js?v=10';
-import { stagePlan } from './waves.js?v=10';
-import { worldPoint } from './viewport.js?v=10';
-import { audioMixer } from './audio.js?v=10';
+  FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal,
+} from './engine.js?v=12';
+import { renderer } from './art.js?v=12';
+import { persist, readProfile, storyFromBeginning } from './save.js?v=12';
+import { canOpen, canOpenBatch, keepsake, openChest, openChestBatch, rarities, stashLoot } from './treasure.js?v=12';
+import { drawSpecimen } from './squish-art.js?v=12';
+import { toyRoom } from './squish-ui.js?v=12';
+import { stagePlan } from './waves.js?v=12';
+import { worldPoint } from './viewport.js?v=12';
+import { audioMixer } from './audio.js?v=12';
+import { ATTACKS, chestCount, fieldChests, grantTechnique, nearbyChest, unlockFieldChest } from './field-loot.js?v=12';
+import { fieldQuestion } from './field-quiz.js?v=12';
 
 const $ = id => document.getElementById(id);
 const storage = {
@@ -64,6 +66,15 @@ function readout() {
   $('battle-chest').classList.toggle('available',canOpen(profile,run,'battle'));
   $('hp').max = run.maxHp;
   $('hp').value = run.hp;
+  const hero = $('hero-hp');
+  hero.max = heroMaxHp(run);
+  hero.value = run.heroHp ?? hero.max;
+  $('field-chest').hidden = mode!=='play'||!nearbyChest(run);
+  const c=chestCount(run);
+  setText($('field-chest-count'),'🔑 '+c.opened+'/'+c.total);
+  setText($('tech-list'),['✧ ひっかき',...Object.entries(ATTACKS).filter(([key])=>run.techs?.[key]).map(([key,a])=>a.icon+' '+a.name+(run.techs[key]===2?' Ⅱ':''))].join('　'));
+  $('battle').classList.toggle('hero-low',hero.value<=hero.max*.3);
+  setText($('crew-summary'),'🛡 おしろ '+((run.chestGuards??0)+fortRank(run.deposited))+'　🐾 おとも '+escortCount(run));
   setText($('hp-label'), Math.ceil(run.hp));
   setText($('coins'), run.coins);
   setText($('cargo'), run.cargo);
@@ -220,7 +231,7 @@ function returnToRun() {
   else if (run.outcome === 'wave' || run.outcome === 'finish') showReward(false);
   else {
     resume();
-    if (run.elapsed === 0) toast(run.area===0 && run.wave===0 ? 'タップで いどう。おしろで ながおしして きょうか！' : stagePlan(run).cue,7);
+    if (run.elapsed === 0) toast(run.area===0 && run.wave===0 ? 'タップで いどう。たからばこで わざを ふやそう！' : stagePlan(run).cue,7);
   }
 }
 function startRun(area, trial = null) {
@@ -365,13 +376,61 @@ function ask(key) {
   const reward = key === 'continue' ? 'おしろを げんきに' : 'まほうラッシュ！';
   renderQuiz(reward,quiz);
 }
-function askChest(source,before) {
-  if(mode!=='chest' || !canOpen(profile,run,source))return;
-  const kanjiEvery=profile.settings.kanji ? 100/profile.settings.kanji : 0;
-  const kind=kanjiEvery && profile.treasure.opened%kanjiEvery===1 ? 'chest-kanji' : 'chest-math';
-  const quiz=question(kind,profile.settings,run?.area??profile.unlocked);
-  activeQuiz={key:'chest',quiz,source,before};
-  renderQuiz('たからばこの カギ',quiz,true);
+const BATCH_QUESTIONS=8;
+function askChest(source,before,count=1) {
+  const batch=count===10;
+  if(mode!=='chest' || !(batch?canOpenBatch(profile,run,source,count):canOpen(profile,run,source)))return;
+  activeQuiz={key:'chest',quiz:null,source,before,count,answered:0,seen:new Set(), seed:Math.floor(Math.random()*4294967296)};
+  nextToyQuestion();
+}
+function nextToyQuestion() {
+  const pending=activeQuiz;
+  const kanjiEvery=profile.settings.kanji ? Math.max(1,Math.round(100/profile.settings.kanji)) : 0;
+  const kind=kanjiEvery && (profile.treasure.opened+pending.answered)%kanjiEvery===1 ? 'chest-kanji' : 'chest-math';
+  const rng=()=>{
+    pending.seed=(Math.imul(pending.seed,1664525)+1013904223)>>>0;
+    return pending.seed/4294967296;
+  };
+  let quiz;
+  for(let i=0;i<32;i++){
+    quiz=question(kind,profile.settings,run?.area??profile.unlocked,rng);
+    if(!pending.seen.has(quiz.label)) break;
+  }
+  pending.seen.add(quiz.label);
+  pending.quiz=quiz;
+  renderQuiz(pending.count===10?'10こぶんの カギ':'たからばこの カギ',quiz,true,pending.count===10?pending.answered:null);
+}
+function askFieldChest(chest=null) {
+  if(mode!=='play'||!run||run.outcome!=='play')return;
+  const here=nearbyChest(run);
+  if(!here || (chest && here.id!==chest.id))return;
+  const quiz = fieldQuestion(run.area,run.wave,here.id,profile.settings);
+  activeQuiz={key:'field',quiz,chest:here.id};
+  cue('unlock');
+  renderQuiz('にわの たからばこ',quiz,true);
+}
+function techReveal(tech) {
+  if(!tech)return '';
+  const a=ATTACKS[tech.key], icons=Object.values(ATTACKS).map(v=>'<i>'+v.icon+'</i>').join('');
+  return '<div class="tech-reveal'+(halfMotion()?' calm':'')+'" style="--tech:'+a.color+'">'+
+    '<div class="tech-window" aria-hidden="true"><div>'+icons+icons+'<i>'+a.icon+'</i></div></div>'+
+    '<div><strong>'+a.name+(tech.rank>1?' Ⅱ':'')+'</strong>'+
+    '<small>'+a.category+' ・ '+a.detail+'</small></div></div>';
+}
+function showFieldReward(gain) {
+  const b=gain.bonus;
+  const benefits=['コイン ＋'+(gain.coins+b.coins)];
+  if (b.castleHp>0) benefits.push('おしろ ＋'+Math.ceil(b.castleHp));
+  if (b.heroHp>0) benefits.push('もちおう ＋'+Math.ceil(b.heroHp));
+  if (b.xp>0) benefits.push('けいけんち ＋'+b.xp);
+  openPanel('field-reward', heading(gain.technique?'あたらしい わざ！':'たからばこ オープン！',
+    gain.technique?'わざは たたかいで じどうで でるよ。':'せいかい！ たたかいの たすけに なるよ。') +
+    techReveal(gain.technique) + ((gain.castleGuard||gain.escort)?'<ul class="recruit-list">'+
+    (gain.castleGuard?'<li class="castle-recruit">🛡 おしろの まもりねこ ＋1</li>':'') +
+    (gain.escort?'<li class="escort-recruit">🐾 もちおうの おとも ＋1</li>':'') +
+    '</ul>':'') + '<ul class="reveal-benefits quiz-perks">'+benefits.map(v=>'<li>'+v+'</li>').join('')+'</ul>' +
+    button('field-reward-next','たたかいに もどる',true));
+  on('field-reward-next',resume);
 }
 function quizQuestion(quiz) {
   if(quiz.kind!=='math'||quiz.left>20||quiz.right>20)return '<p class="question">'+quiz.label+'</p>';
@@ -380,10 +439,12 @@ function quizQuestion(quiz) {
     '</span></span>';
   return '<p class="question dot-question" aria-label="'+quiz.label+'">'+operand(quiz.left,'first')+' <span>'+quiz.op+'</span> '+operand(quiz.right,'second')+' <span>＝</span> <span>？</span></p>';
 }
-function renderQuiz(reward,quiz,bigKey=false) {
+function renderQuiz(reward,quiz,bigKey=false,batchProgress=null) {
   openPanel('quiz', heading(reward,
-    quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね') +
-    (bigKey?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
+    quiz.prompt || (quiz.kind === 'kanji' ? 'いろの ついた じは、なんて よむ？' : 'こたえを えらんでね')) +
+    (batchProgress===null?'':'<div class="batch-quiz-status"><strong id="batch-question">'+(batchProgress+1)+' / '+BATCH_QUESTIONS+' もんめ</strong>'+
+    '<progress max="'+BATCH_QUESTIONS+'" value="'+batchProgress+'" aria-label="せいかいした かず"></progress></div>') +
+    (bigKey&&batchProgress===null?'<div class="quiz-key" aria-hidden="true"><i></i></div>':'')+
     quizQuestion(quiz)+'<div class="answers">' +
     quiz.options.map((value, index) => '<button type="button" class="button quiet" data-answer="' + index + '">' + value + '</button>').join('') +
     '</div><p id="feedback" class="feedback" aria-live="polite"></p>' + button('quiz-back', 'あとで'));
@@ -408,8 +469,37 @@ function answer(choice, text, quiz) {
     panel.querySelector('[data-answer]:not([disabled])')?.focus();
     return;
   }
-  const { key, source, before } = activeQuiz;
+  const { key, source, before, chest } = activeQuiz;
+  if(key==='field') {
+    activeQuiz=null;
+    const gained=unlockFieldChest(run,chest);
+    if(!gained){resume();return;}
+    profile.correct++;
+    gained.bonus=correctAnswerBonus(run,fx);
+    fx.rings.push({x:gained.x,y:gained.y,radius:112,life:.55,color:'#ffeda4'});
+    save();
+    cue('roulette');
+    showFieldReward(gained);
+    return;
+  }
   if(key==='chest') {
+    const pending=activeQuiz;
+    if (pending.count===10) {
+      pending.answered++;
+      if(pending.answered<BATCH_QUESTIONS){
+        chirp([587,698],.04);
+        nextToyQuestion();
+        return;
+      }
+      activeQuiz=null;
+      const figures=openChestBatch(profile,run,source,10);
+      if(!figures){toyUI.chest(before);return;}
+      profile.correct+=BATCH_QUESTIONS;
+      save();
+      cue('roulette');
+      showToyBatch(figures,before);
+      return;
+    }
     activeQuiz=null;
     const figure=openChest(profile,run,source);
     if(!figure){toyUI.chest(before);return;}
@@ -423,14 +513,64 @@ function answer(choice, text, quiz) {
   const success = key === 'continue' ? revive(run) : learnReward(run,fx,true);
   if (!success) { resume(); return; }
   profile.correct++;
+  const technique=key==='study'?grantTechnique(run):null;
+  if(key==='study') correctAnswerBonus(run,fx);
   save();
   chirp(key === 'continue' ? [523, 659, 880] : [392, 523, 659, 784, 1047], .052);
   if (key === 'continue') {
     resume();
     toast('おしろ ふっかつ！');
-  } else showUpgrade(key, previous);
+  } else showUpgrade(key, previous, technique);
 }
-function showUpgrade(key, previous) {
+function showToyBatch(figures,before) {
+  const soft=halfMotion();
+  const batchLabels={normal:'ノーマル',rare:'レア',super:'スーパーレア'};
+  const cards=figures.map((f,i)=>{
+    const tier=rarities[f.rarity]??rarities.normal;
+    return '<button type="button" class="batch-card" data-batch-index="'+i+'" data-rarity="'+tier.key+'" disabled>'+
+    '<span class="batch-cover" aria-hidden="true">✦</span><canvas width="148" height="116" aria-hidden="true"></canvas>'+
+    '<span class="rarity-tag" data-rarity="'+tier.key+'">'+tier.label+'</span><strong>'+f.name+'</strong></button>';
+  }).join('');
+  openPanel('batch-reveal', heading('10こ みつけた！','気になるスクイーズを えらんで さわってみよう。') +
+    '<div id="batch-result" class="batch-result'+(soft?' calm':'')+'"><div class="batch-stage" aria-hidden="true">'+
+      '<div class="batch-rings"></div><div class="chest-case"><b></b><i></i><em>10</em></div></div>'+
+      '<p id="batch-status" class="batch-status" role="status"></p><div class="batch-grid">'+cards+'</div>'+
+      '<div class="row-actions"><button type="button" class="button quiet" id="batch-skip">ぜんぶ みる</button>'+
+      button('batch-done','たからばこに もどる',true)+'</div></div>');
+  const root=$('batch-result');
+  const tokens=[...root.querySelectorAll('[data-batch-index]')];
+  let revealed=0,timer=null;
+  const report=()=>{
+    if(revealed<figures.length) return;
+    setText($('batch-status'),Object.entries(batchLabels).map(([k,name])=>name+' '+figures.filter(f=>(f.rarity??'normal')===k).length).join('　'));
+    $('batch-skip').hidden=true;
+  };
+  const turn=(i,silent=false)=>{
+    const token=tokens[i],f=figures[i];
+    if(!token || !root.isConnected || !token.disabled)return;
+    token.disabled=false;
+    token.classList.add('shown');
+    drawSpecimen(token.querySelector('canvas'),f,{tiny:true});
+    revealed++;
+    if(!silent) cue('unbox-'+(f.rarity??'normal'),f.rarity==='super'?1.08:.66,.12);
+    report();
+  };
+  const revealNext=(i)=>{
+    if(!root.isConnected)return;
+    turn(i);
+    if(i+1<figures.length)timer=setTimeout(()=>revealNext(i+1),i%5===4?285:135);
+  };
+  for(const [i,node] of tokens.entries()) node.onclick=()=>{ if(timer)clearTimeout(timer);toyUI.room(figures[i],before); };
+  on('batch-skip',()=>{
+    clearTimeout(timer);
+    if(document.activeElement===$('batch-skip'))$('batch-done').focus({preventScroll:true});
+    tokens.forEach((_,idx)=>turn(idx,true));
+  });
+  on('batch-done',()=>{clearTimeout(timer);toyUI.chest(before);});
+  if(soft) tokens.forEach((_,idx)=>turn(idx,true));
+  else timer=setTimeout(()=>revealNext(0),560);
+}
+function showUpgrade(key, previous, technique) {
   const name='まほうラッシュ',symbol='✧';
   const benefits=['まほうラッシュ 16びょう'];
   if (run.level > previous.level) benefits.push('Lv ' + previous.level + ' → ' + run.level);
@@ -443,7 +583,7 @@ function showUpgrade(key, previous) {
     '<div class="reveal-stage" aria-hidden="true"><div class="reveal-rays"></div><div class="reveal-confetti">' +
     confetti + '</div><div class="reveal-capsule"></div><div class="reveal-token">' + symbol + '</div></div>' +
     '<h2 id="dialog-title">' + name + ' ゲット！</h2><ul class="reveal-benefits">' +
-    benefits.map(item => '<li>' + item + '</li>').join('') + '</ul>' + button('reveal-next', 'つづける', true) + '</div>');
+    benefits.map(item => '<li>' + item + '</li>').join('') + '</ul>' + techReveal(technique) + button('reveal-next', 'つづける', true) + '</div>');
   on('reveal-next', resume);
 }
 function acceptReward() {
@@ -531,7 +671,11 @@ canvas.addEventListener('pointerup', event => {
   const wasTap = !pendingTap.moved && !pendingTap.forged && Math.hypot(event.clientX - pendingTap.x, event.clientY - pendingTap.y) <= 16;
   const target = wasTap && mode === 'play' && pendingTap.point;
   clearTap();
-  if (target) aimAt(target.x,target.y);
+  if (target) {
+    const chest=fieldChests(run).find(c=>!c.opened&&Math.hypot(c.x-target.x,c.y-target.y)<=46);
+    if(chest && nearbyChest(run)?.id===chest.id) askFieldChest(chest);
+    else aimAt(target.x,target.y);
+  }
 });
 for (const name of ['pointercancel', 'lostpointercapture']) {
   canvas.addEventListener(name, event => {
@@ -566,8 +710,8 @@ document.addEventListener('click', () => { audioReady(); }, {capture:true});
 dialog.addEventListener('cancel', event => {
   event.preventDefault();
   if (mode === 'quiz') leaveQuiz();
-  else if (mode === 'pause' || mode === 'reveal') resume();
-  else panel.querySelector('#toy-back,#gallery-back,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
+  else if (mode === 'pause' || mode === 'reveal' || mode === 'field-reward') resume();
+  else panel.querySelector('#toy-back,#gallery-back,#batch-done,#chest-back,#new-story-back,#book-back,#trial-back,#settings-back,#close-map,#keep-run,#loss-title,#reward-home')?.click();
 });
 const toyUI=toyRoom({
   profile,getRun:()=>run,openPanel,heading,button,on,save,oldBook:showBook,askChest,lessMotion:halfMotion,
@@ -582,6 +726,7 @@ on('title-settings', () => settings('title'));
 on('pause', pause);
 on('book', () => showBook('play'));
 on('study', () => ask('study'));
+on('field-chest', () => askFieldChest());
 on('rally',()=>{
   if(mode!=='play' || !callRally(run,fx))return;
   audioReady();chirp([392,493,587,880],.058);
@@ -626,7 +771,7 @@ function frame(now) {
     workForge(dt);
     let x = 0, y = 0;
     for (const key of down) { x += direction[key][0]; y += direction[key][1]; }
-    const before = { coins: run.coins, hp: run.hp, kills: run.kills, chain: run.chain, charge: run.charge,
+    const before = { coins: run.coins, hp: run.hp, hero:Math.ceil(run.heroHp ?? heroMaxHp(run)), falls:run.heroFalls, chest:nearbyChest(run)?.id, kills: run.kills, chain: run.chain, charge: run.charge,
       level: run.level, xp: run.xp, study: run.study, blessed: run.blessing > 0, cargo: run.cargo, deposits: run.deposits, hits:run.hits, boss:run.bossSpawned,
       pickups: run.pickups, bursts: run.bursts, inside: inCastle(run.player), ready: fx.rings.some(ring => ring.style === 'burst'),
       rally:rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0, patrol:run.patrolMask, rallyReady:run.patrolReady, rush:isRush(run), spawned:run.spawned, cleared: run.spawned >= tally(run) && !run.enemies.length };
@@ -636,7 +781,7 @@ function frame(now) {
       tick(run, fx, 1 / 60);
       lag -= 1 / 60;
     }
-    if (before.coins !== run.coins || before.hp !== run.hp || before.chain !== run.chain || before.charge !== run.charge ||
+    if (before.coins !== run.coins || before.hp !== run.hp || before.hero !== Math.ceil(run.heroHp ?? heroMaxHp(run)) || before.chest!==nearbyChest(run)?.id || before.chain !== run.chain || before.charge !== run.charge ||
         before.rush !== isRush(run) || before.patrol!==run.patrolMask || before.rallyReady!==run.patrolReady || before.rally!==(rallyActive(run)?Math.ceil(run.rallyUntil-run.elapsed):0) || before.cargo !== run.cargo || before.deposits !== run.deposits || before.bursts !== run.bursts ||
         before.inside !== inCastle(run.player) || before.ready !== fx.rings.some(ring => ring.style === 'burst') ||
         before.cleared !== (run.spawned >= tally(run) && !run.enemies.length) || before.xp !== run.xp || before.level !== run.level || before.study !== run.study || before.blessed !== (run.blessing > 0)) readout();
@@ -645,11 +790,18 @@ function frame(now) {
       cue('pressure');
     }
     if (before.spawned<stagePlan(run).build && run.spawned===stagePlan(run).build) {
-      toast('ひとやすみ。ちずの ふたつの ★ を まわろう！',4.8);
+      toast('ひとやすみ。ほしや たからばこを さがそう！',4.8);
     }
     if (before.level !== run.level) chirp([392, 523, 659, 784], .052);
     if (before.bursts !== run.bursts) cue('burst');
-    else if (before.hits !== run.hits) cue('hit',.64,.16);
+    else if (before.hits !== run.hits) {
+      const style=fx.lastHitStyle;
+      const sounds={scratch:'claw',fire:'flame',ice:'frost',lightning:'shock',wind:'gust',orbit:'orbit',barrier:'shield'};
+      cue(sounds[style]||'hit',.86,.13);
+    }
+    if (run.heroFalls !== before.falls) {
+      toast('もちおうを おしろで ひとやすみ！',3.5);cue('damage',.95,.23);save();
+    } else if (Math.ceil(run.heroHp) < before.hero) cue('damage',.74,.23);
     if (run.hp < before.hp) cue('damage',1,.25);
     if (run.patrolMask !== before.patrol && run.patrolMask) cue('patrol');
     if (!before.boss && run.bossSpawned) {
