@@ -1,3 +1,4 @@
+import { callBurstGuests, tickBurstGuests } from './burst-guests.js?v=35';
 import { emptyCombatBeat, recordLaunch } from './combat-mix.js?v=30';
 import { motionPower, reach, spellRow } from './battle-motion.js?v=30';
 import { battleMoment, strongestHit } from './battle-feel.js?v=30';
@@ -84,7 +85,7 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
 export const CASTLE_ALERT_SECONDS = 2.4;
 export const castleUnderAttack = (run, fx) => run.elapsed < (fx.castleAlertUntil ?? 0);
-export const emptyEffects = () => ({ enemyShots: [], motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], soundBeat:emptyCombatBeat(), hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
+export const emptyEffects = () => ({ burstGuests:null, enemyShots: [], motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], soundBeat:emptyCombatBeat(), hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -741,6 +742,7 @@ export function releaseBurst(run, fx) {
   run.charge=0;
   const weak=magicDry(run);
   run.bursts++;
+  callBurstGuests(run,fx,FIELD);
   castPose(run,fx,run.player,nearest(run,run.player,BURST_RADIUS,new Set())??run.player);
   fx.rings.push({ x: run.player.x, y: run.player.y, radius: BURST_RADIUS, life: .84, color: weak?'#c4bbd2':'#fdb9e9', style: weak?'orbit':'burst' });
   for (const enemy of [...run.enemies]) {
@@ -987,7 +989,7 @@ function updateEnemyShots(run,fx,dt){
   });
 }
 export function tick(run, fx, dt) {
-  if (run.outcome !== 'play') return;
+  if (run.outcome !== 'play') {fx.burstGuests=null;return;}
   run.elapsed += dt;
   run.waveTime += dt;
   const {player:p}=run, dx=p.tx-p.x, dy=p.ty-p.y;
@@ -1055,6 +1057,9 @@ export function tick(run, fx, dt) {
     }
     run.attack = meleeCooldown(run);
   }
+  tickBurstGuests(run,fx,dt,FIELD,(id,e,damage,color,origin)=>hurt(run,fx,e,damage,color,false,
+    id==='ishishi'?'scratch':id==='noshishi'?'orbit':'bolt',Math.atan2(e.y-origin.y,e.x-origin.x)),
+    id=>recordLaunch(fx.soundBeat,id==='zorori'?'wind':id==='noshishi'?'orbit':'scratch'));
   depositCoins(run, fx);
   for (const enemy of [...run.enemies]) {
     const patternPace=enemy.type==='boss'?doBossMove(run,fx,enemy,dt):1;
@@ -1144,6 +1149,7 @@ export function tick(run, fx, dt) {
     run.gemPickups=(run.gemPickups??0)+gems;
     if(xp)earnXp(run,fx,xp);
     run.outcome = run.wave === 2 ? 'finish' : 'wave';
+    fx.burstGuests=null;
   }
 }
 export function rewardId(run) {

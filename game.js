@@ -13,8 +13,8 @@ import {
   BURST_CHARGE, STUDY_CHARGE, MAGIC_RUSH_SECONDS, burstReady, releaseBurst, combatCooldowns, bossAlertKind, stageTechniqueReward, techniqueUnlocks, MAGNET_MILESTONE, bossAlertActive, castleUnderAttack, emptyEffects, learnReward, correctAnswerBonus, newRun, nextWave,
   FORGE_HOLD, DELIVERY_HINT, forgeStep, nextForge, forgeRank, forgeCap, magicLevel, MAGIC_MAX, OTOMO_CAP, starRushActive, fortGuardCount,
   FORT_THRESHOLDS, fortRank, inCastle, isRush, revive, heroMaxHp, escortCount, chestGuardCount, rewardId, setTarget, steer, stopMoving, tally, tick, xpGoal, WATCH_COUNTER_RANK,
-} from './engine.js?v=33';
-import { renderer,paintShopPreview } from './art.js?v=33';
+} from './engine.js?v=35';
+import { renderer,paintShopPreview } from './art.js?v=35';
 import { shopRoom } from './shop-ui.js?v=33';
 import { applyShopKit } from './shop.js?v=33';
 import { persist, readProfile, storyFromBeginning } from './save.js?v=33';
@@ -1169,7 +1169,9 @@ on('battle-shop',()=>{save();openShop('play');});
 on('battle-status',showStatus);
 on('burst',()=>{
   if(mode!=='play'||!releaseBurst(run,fx))return;
-  abilityFeedback.fire(run);syncAbilityCues();readout();save();
+  abilityFeedback.fire(run);syncAbilityCues();
+  toast('ゾロリ・イシシ・ノシシが おたすけ！',2.1);
+  readout();save();
 });
 on('overlay-back',()=>topBackButton()?.click());
 on('overlay-fight',topFight);

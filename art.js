@@ -1,9 +1,10 @@
+import { GUEST_ATLAS, paintBurstGuest, paintBurstGuestEffects } from './burst-guest-art.js?v=35';
 import { WRITING_WEAPONS } from './writing-rewards.js?v=33';
 import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=30';
 import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=30';
 import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=33';
 import { backingFor, fitView, viewFor } from './viewport.js?v=33';
-import { starOrbitRadius, magicDry, HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins, watchPosts } from './engine.js?v=33';
+import { starOrbitRadius, magicDry, HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins, watchPosts } from './engine.js?v=35';
 
 import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=33';
 import { SHOP_ITEMS } from './shop.js?v=33';
@@ -1365,6 +1366,7 @@ export function renderer(canvas, invalidate, minimap) {
   const crewMoves=loadSprite('motion/ally.webp');
   const spellMoves=loadSprite('motion/magic.webp');
   const starMoves=loadSprite('motion/patrol-star.webp');
+  const guestAtlas=loadSprite(GUEST_ATLAS);
   const resize = () => {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return false;
@@ -1468,6 +1470,12 @@ export function renderer(canvas, invalidate, minimap) {
     }
     for(const gem of run.gemDrops??[]) if(visible(gem.x,gem.y,30))fieldGem(ctx,gem.x,gem.y,16,run.elapsed,soft);
     for(const item of run.squeezeDrops??[]) if(visible(item.x,item.y,34))fieldSqueeze(ctx,item.x,item.y,17,run.elapsed,soft,item.age,item.value);
+    const guests=effects.burstGuests;
+    if(guests&&guests.run===run&&guests.wave===run.wave&&run.outcome==='play'){
+      paintBurstGuestEffects(ctx,guests,run.elapsed,visible,soft,false);
+      for(const member of guests.allies)if(visible(member.x,member.y,110))
+        layers.push({y:member.y,draw:()=>paintBurstGuest(ctx,guestAtlas,member,guests,run.elapsed,soft)});
+    }
     for(const enemy of run.enemies) if(enemy.aim) enemyAim(ctx,enemy,soft);
     for(const shot of effects.enemyShots??[]) if(visible(shot.x,shot.y,65)) enemyShotArt(ctx,shot,soft);
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
@@ -1563,6 +1571,7 @@ export function renderer(canvas, invalidate, minimap) {
       } else cat(ctx,p.x,p.y,true,run.elapsed,moving && !soft,run.power);
     } });
     for (const layer of layers.sort((a, b) => a.y - b.y)) layer.draw();
+    if(guests&&guests.run===run&&guests.wave===run.wave&&run.outcome==='play')paintBurstGuestEffects(ctx,guests,run.elapsed,visible,soft,true);
     for(const shot of effects.beams) if(visible(shot.x,shot.y,170)||visible(shot.tx,shot.ty,170)) drawShot(ctx,shot,soft,run.shopKit?.weapon);
     let recentArrival=-1,recentBead=-1;
     for (const part of effects.coins) {
