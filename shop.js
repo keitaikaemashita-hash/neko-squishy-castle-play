@@ -1,4 +1,5 @@
-import { FURNITURE } from './furniture.js?v=30';
+import { WRITING_WEAPONS } from './writing-rewards.js?v=33';
+import { FURNITURE } from './furniture.js?v=33';
 // This shop uses only the same local treasure wallet as ordinary toy draws.
 export const GEM_EXCHANGE = Object.freeze({coins:30,gems:6});
 export const SHOP_LEVEL_CAP = 3;
@@ -68,7 +69,7 @@ const BASE_ITEMS=[
   {id:'speed',category:'boost',name:'すばやさ',description:'いつもより すこし はやく はしれる。',color:'#8eeee5',icon:'⚡',currency:'coins',price:30,prices:[30,49,72],detail:'1だんかい：いどう ＋3%'},
   {id:'power',category:'boost',name:'こうげき',description:'ひっかきが すこし つよくなる。',color:'#ffc46e',icon:'⭐',currency:'gems',price:6,prices:[6,10,14],detail:'1だんかい：こうげき ＋0.6'},
 ];
-export const SHOP_ITEMS=Object.freeze([...BASE_ITEMS,...FURNITURE].map(item=>Object.freeze({...item,...(item.prices?{prices:Object.freeze(item.prices)}:{})})));
+export const SHOP_ITEMS=Object.freeze([...BASE_ITEMS,...FURNITURE,...WRITING_WEAPONS.map(w=>({...w,category:'weapon',currency:'coins',price:0,rewardOnly:true}))].map(item=>Object.freeze({...item,...(item.prices?{prices:Object.freeze(item.prices)}:{})})));
 const byId=new Map(SHOP_ITEMS.map(item=>[item.id,item]));
 export const SHOP_WEAPONS=Object.freeze({
   claw:Object.freeze({range:0,damage:1,count:0}),
@@ -81,6 +82,7 @@ export const SHOP_WEAPONS=Object.freeze({
   broad:Object.freeze({range:24,damage:.81,count:1}),
   guard:Object.freeze({range:12,damage:1.05,count:-1}),
   lucky:Object.freeze({range:19,damage:.97,count:0}),
+  ...Object.fromEntries(WRITING_WEAPONS.map(({id,range,damage,count})=>[id,Object.freeze({range,damage,count})])),
 });
 export const SHOP_SOLDIERS=Object.freeze(Object.fromEntries(SOLDIER_ROWS.map(
   ([id,,,,,,range,damage,targets])=>[id,Object.freeze({range,damage,targets,color:byId.get(id).color})],
@@ -99,7 +101,7 @@ export function cleanShop(value){
   if(int(value?.gems,0,WALLET_CAP))shop.gems=value.gems;
   if(Array.isArray(value?.owned)){
     const claimed=new Set(value.owned);
-    for(const item of SHOP_ITEMS)if(item.price>0&&item.category!=='boost'&&claimed.has(item.id))shop.owned.push(item.id);
+    for(const item of SHOP_ITEMS)if((item.price>0||item.rewardOnly)&&item.category!=='boost'&&claimed.has(item.id))shop.owned.push(item.id);
   }
   for(const category of Object.keys(EQUIPPED)){
     const item=byId.get(value?.equipped?.[category]);
@@ -110,7 +112,7 @@ export function cleanShop(value){
 }
 export function shopPrice(profile,item){
   const row=itemFrom(item);
-  if(!row)return null;
+  if(!row||row.rewardOnly)return null;
   if(row.category!=='boost')return row.price;
   const level=profile?.shop?.levels?.[row.id]??0;
   return int(level,0,SHOP_LEVEL_CAP-1)?row.prices[level]:null;

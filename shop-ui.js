@@ -1,7 +1,7 @@
-import { furniturePicture } from './furniture.js?v=30';
-import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=30';
-import { specimens,TREASURE_COST } from './treasure.js?v=32';
-import { drawSpecimen } from './squish-art.js?v=32';
+import { furniturePicture } from './furniture.js?v=33';
+import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=33';
+import { specimens,TREASURE_COST,PAID_BATCH_COUNT,PAID_BATCH_COST,breakTickets } from './treasure.js?v=33';
+import { drawSpecimen } from './squish-art.js?v=33';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},
@@ -109,10 +109,10 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
       return '<section class="shop-gacha-feature"><p class="shop-eyebrow">✦ スクイーズ ガチャ</p>'+
         '<h3>たからばこで ぷにぷにを みつけよう！</h3><p>もんだいに こたえると、カギが あくよ。</p>'+
         '<ul class="shop-squish-samples" aria-label="でてくる スクイーズの れい">'+choices.map(id=>'<li><canvas data-shop-toy="'+id+'" width="210" height="170" aria-hidden="true"></canvas><strong>'+specimens[id].name+'</strong></li>').join('')+'</ul>'+
-        '<div class="shop-gacha-prices"><span>1こ：'+TREASURE_COST+'コイン・1もん</span><span>10こ：'+(TREASURE_COST*10)+'コイン・8もん</span></div>'+
+        '<div class="shop-gacha-prices"><span>1こ：'+TREASURE_COST+'コイン・1もん</span><span>'+PAID_BATCH_COUNT+'こ：'+PAID_BATCH_COST+'コイン・九九1だん</span></div>'+(breakTickets(profile).available?'<p class="shop-access-tickets">🎟 10れんけん '+breakTickets(profile).available+'まい ・ もんだいなし</p>':'')+
         action('shop-gacha-open','たからばこへ')+'</section>';
     }
-    const items=SHOP_ITEMS.filter(item=>item.category===tab);
+    const items=SHOP_ITEMS.filter(item=>item.category===tab&&!item.rewardOnly);
     const gemGuide=items.some(item=>item.currency==='gems'&&Number.isFinite(shopPrice(profile,item))&&(tab==='boost'||!owned(item)))?
       '<div class="shop-gem-guide"><span>'+currencyIcon('gems')+format(GEM_EXCHANGE.coins)+'コイン → '+format(GEM_EXCHANGE.gems)+'ジェム</span>'+
       action('shop-gem-guide-open','ジェムこうかんへ','quiet')+'</div>':'';
@@ -160,7 +160,7 @@ export function shopRoom({profile,openPanel,heading,button,on,save,goBack,onChan
       on('shop-gacha-open',()=>openGacha(before,()=>open(before,'gacha','','shop-gacha-open')));
       for(const canvas of document.querySelectorAll('[data-shop-toy]'))drawSpecimen(canvas,specimens[Number(canvas.dataset.shopToy)],{tiny:true});
     }
-    if(notes[tab]) for(const item of SHOP_ITEMS.filter(item=>item.category===tab)){
+    if(notes[tab]) for(const item of SHOP_ITEMS.filter(item=>item.category===tab&&!item.rewardOnly)){
       if(el('shop-try-'+item.id))on('shop-try-'+item.id,()=>fittingRoom(before,item));
       if(el('shop-buy-'+item.id))on('shop-buy-'+item.id,()=>confirmPurchase(before,tab,item));
       if(el('shop-equip-'+item.id))on('shop-equip-'+item.id,()=>{

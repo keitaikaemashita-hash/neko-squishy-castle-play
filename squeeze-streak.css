@@ -29,3 +29,14 @@
  .streak-shell{gap:3px}.streak-board{height:clamp(110px,32dvh,205px)}.streak-instructions,.streak-note{font-size:12px}
  .streak-next{min-height:43px}.streak-next canvas{height:29px}.streak-count{min-height:21px}
 }
+.streak-ticket{display:grid;gap:3px;justify-items:center;margin:3px auto;text-align:center;color:#6e4670;font-size:clamp(11px,2vw,15px);line-height:1.25}
+.streak-ticket progress{width:min(210px,76%);accent-color:#a35bad;height:8px}
+.ticket-wallet{width:min(100%,455px);margin:8px auto;text-align:center;background:#f8e8fb}
+.ticket-wallet .button{width:min(100%,250px)}
+.ticket-wallet .button small{display:block;font-size:.78em}
+@media(max-height:535px) and (orientation:landscape){
+ dialog[data-mode=squish-room] #panel:has(.family-glitter)>.streak-ticket{grid-column:1/-1;grid-row:8}
+}
+.ticket-wallet #chest-ticket-note{margin:5px 0;color:#854064;font-weight:800}.ticket-wallet #chest-ticket-note:empty{display:none}
+#streak-combo{position:absolute;pointer-events:none;z-index:4;top:5%;right:4%;font-size:clamp(13px,3.5vw,22px);font-weight:950;color:#643672;border-radius:999px;background:#fff4db;box-shadow:0 2px 0 #c18ab2;padding:3px 11px}
+#streak-combo:empty{display:none}

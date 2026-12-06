@@ -1,11 +1,11 @@
-import { furnitureById } from './furniture.js?v=30';
-import { SHOP_ITEMS } from './shop.js?v=30';
-import { toys } from './worlds.js?v=30';
-import { giftNormalSpecimen, keepsake, rarities, variantSpecimens } from './treasure.js?v=32';
+import { furnitureById } from './furniture.js?v=33';
+import { SHOP_ITEMS } from './shop.js?v=33';
+import { toys } from './worlds.js?v=33';
+import { giftNormalSpecimen, grantSpecimen, keepsake, rarities, variantSpecimens } from './treasure.js?v=33';
 
 export const HOME_GIFT_LIMIT = 1;
 export const HOME_GRID = 18;
-export const homeState=()=>({furniture:{},guards:0,escorts:0,giftsUsed:0,clears:0});
+export const homeState=()=>({furniture:{},guards:0,escorts:0,giftsUsed:0,gardenPicked:false,clears:0});
 const int=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 export function cleanHome(value,owned=[]){
  const result=homeState(), slots=new Set();
@@ -16,6 +16,7 @@ export function cleanHome(value,owned=[]){
   }
  }
  for(const [key,max] of [['guards',4],['escorts',4],['giftsUsed',HOME_GIFT_LIMIT],['clears',1000000]])if(int(value?.[key],0,max))result[key]=value[key];
+ result.gardenPicked=value?.gardenPicked===true;
  return result;
 }
 export function setFurniture(profile,id,slot){
@@ -38,6 +39,7 @@ export function rememberHomeRecruits(profile,run){
 export function homeStageCleared(profile,run){
  if(run.outcome!=='finish'||run.treasurePaid>=run.wave)return false;
  profile.home.giftsUsed=0;
+ profile.home.gardenPicked=false;
  profile.home.clears=Math.min(1000000,profile.home.clears+1);
  return true;
 }
@@ -58,6 +60,12 @@ export function claimHomeGift(profile,soldierId){
  return figure;
 }
 
+export function claimGardenSpecimen(profile,rng=Math.random){
+ if(profile.home.gardenPicked)return null;
+ const figure=grantSpecimen(profile,rng);
+ if(figure)profile.home.gardenPicked=true;
+ return figure;
+}
 export function homeShelves(profile){
  const clear=toys.filter(toy=>profile.collection.includes(toy.id)).map(toy=>({figure:keepsake(toy),stock:1,wear:0}));
  const gacha=variantSpecimens.flatMap(figure=>{

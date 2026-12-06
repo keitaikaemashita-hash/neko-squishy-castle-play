@@ -3,21 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="game-revision" content="32">
+<meta name="game-revision" content="33">
 <meta name="theme-color" content="#37233e">
 <meta name="description" content="もちおうとおしろをまもる、指一本で遊べるねこのアクションゲーム。">
 <title>ねこねこ スクイーズ城</title>
 <link rel="icon" href="./assets/paw.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=31">
+<link rel="stylesheet" href="./style.css?v=33">
 <link rel="stylesheet" href="./shop.css?v=30">
 <link rel="stylesheet" href="./home.css?v=30">
-<link rel="stylesheet" href="./battle-v30.css?v=31">
+<link rel="stylesheet" href="./battle-v30.css?v=33">
 <link rel="stylesheet" href="./title-screen.css?v=31">
-<link rel="stylesheet" href="./squeeze-streak.css?v=32">
+<link rel="stylesheet" href="./squeeze-streak.css?v=33">
+<link rel="stylesheet" href="./kuku.css?v=33">
+<link rel="stylesheet" href="./release-check.css?v=33">
+<link rel="stylesheet" href="./writing.css?v=33">
+<link rel="stylesheet" href="./ability-cues.css?v=33">
 </head>
 <body>
 <main id="game-shell">
   <section id="landing" class="cover" aria-labelledby="cover-title">
+    <span id="release-version" class="cover-version-chip" aria-label="バージョン"></span>
+    <button id="release-update" type="button" class="cover-update" hidden>↻ あたらしくする</button>
     <div class="cover-picture" aria-hidden="true">
       <img src="./assets/title.webp" alt="" width="1536" height="1024" fetchpriority="high">
       <i class="cover-spark spark-one">✦</i><i class="cover-spark spark-two">✧</i><i class="cover-spark spark-three">✦</i>
@@ -35,6 +41,7 @@
       <nav class="cover-destinations" aria-label="ほかの あそび">
         <button type="button" id="title-room" class="cover-tile tile-room"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M9 24 24 10l15 14v17H9Z" fill="#fff2d7" stroke="#58746a" stroke-width="2.3" stroke-linejoin="round"/><path d="M5 25 24 7l19 18-4 3-15-14L9 28Z" fill="#ef8b93" stroke="#9a4a63" stroke-width="2.3" stroke-linejoin="round"/><path d="M20 41V30a4 4 0 0 1 8 0v11Z" fill="#9fd5c0" stroke="#58746a" stroke-width="2.1"/><path d="M33 17V9h5v13" fill="#ffda9e" stroke="#9a4a63" stroke-width="2" stroke-linejoin="round"/></svg><span>おうち</span></button>
         <button type="button" id="title-chest" class="cover-tile tile-shop"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 21h28v20H10z" fill="#fff5d5" stroke="#92684e" stroke-width="2.3" stroke-linejoin="round"/><path d="M16 41V29h10v12M30 29h4v6h-4Z" fill="#9bd6bc" stroke="#92684e" stroke-width="2.2"/><path d="M11 12h26l5 10c0 5-6 6-9 2-2 4-7 4-9 0-2 4-7 4-9 0-3 4-9 3-9-2Z" fill="#ffc082" stroke="#92684e" stroke-width="2.3" stroke-linejoin="round"/><path d="m17 13-3 9m10-9v9m7-9 3 9" stroke="#fff5d5" stroke-width="3.3" stroke-linecap="round"/></svg><span>おみせ</span></button>
+        <button type="button" id="title-study" class="cover-tile tile-kuku"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M10 11q7-3 14 2 7-5 14-2v25q-7-3-14 1-7-4-14-1Z" fill="#fff5dd" stroke="#679488" stroke-width="2.3"/><path d="M24 13v23m-10-17 6 6m0-6-6 6m14-5h6m-6 5h6" fill="none" stroke="#679488" stroke-width="2.2" stroke-linecap="round"/><path d="m38 7 0 8m-4-4h8" stroke="#cd8ea2" stroke-width="2.2" stroke-linecap="round"/></svg><span>おべんきょう</span></button>
         <button type="button" id="title-settings" class="cover-tile tile-settings"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="m21 7 6 0 2 5 4 2 5-1 3 5-4 4v4l4 4-3 5-5-1-4 2-2 5h-6l-2-5-4-2-5 1-3-5 4-4v-4l-4-4 3-5 5 1 4-2Z" fill="#d7b9f1" stroke="#6b568b" stroke-width="2.3" stroke-linejoin="round"/><circle cx="24" cy="24" r="6" fill="#fff4e1" stroke="#6b568b" stroke-width="2.2"/></svg><span>せってい</span></button>
       </nav>
     </div>
@@ -43,8 +50,9 @@
     <div class="arena">
       <canvas id="field" width="780" height="845" tabindex="0" aria-label="おしろの にわ。タップした ばしょへ もちおうを うごかす。やじるしキーでも うごかせます"></canvas>
       <aside class="battle-left" aria-label="まほうと バースト">
-        <button type="button" id="study" class="burst study" aria-label="まほうラッシュ"><span aria-hidden="true">✧</span><span id="study-charge" class="sr-only"></span><progress id="study-meter" max="12" value="0" aria-label="まほうラッシュの ゲージ"></progress></button>
-        <button type="button" id="burst" class="burst" aria-label="ぷにバースト"><span aria-hidden="true">💥</span><span id="burst-charge" class="sr-only"></span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter></button>
+        <button type="button" id="study" class="burst study" aria-label="まほうラッシュ"><span aria-hidden="true">✧</span><span id="study-charge" class="sr-only"></span><progress id="study-meter" max="12" value="0" aria-label="まほうラッシュの ゲージ"></progress><i class="ability-mark" aria-hidden="true"></i></button>
+        <button type="button" id="burst" class="burst" aria-label="ぷにバースト"><span aria-hidden="true">💥</span><span id="burst-charge" class="sr-only"></span><meter id="burst-meter" min="0" max="12" value="0" aria-label="バースト ゲージ"></meter><i class="ability-mark" aria-hidden="true"></i></button>
+        <span id="study-notice" class="sr-only" role="status" aria-live="polite"></span><span id="burst-notice" class="sr-only" role="status" aria-live="polite"></span>
         <div id="cooldowns" class="cooldowns" aria-label="わざの まちじかん"></div>
       </aside>
       <nav class="battle-dock" aria-label="たたかいから いける ところ">
@@ -96,6 +104,6 @@
   <nav class="overlay-nav" id="overlay-nav" aria-label="もどる"><button type="button" id="overlay-back">‹ もどる</button><button type="button" id="overlay-fight">⚔ せんとうへ</button></nav>
   <div id="panel"></div>
 </dialog>
-<script type="module" src="./game.js?v=32"></script>
+<script type="module" src="./game.js?v=33"></script>
 </body>
 </html>

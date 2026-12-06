@@ -1,8 +1,8 @@
-import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=30';
-import { claimHomeGift, HOME_GIFT_LIMIT, HOME_GRID, homeShelves, homeSoldiers, setFurniture } from './home-state.js?v=32';
-import { applyShopKit,equipShopItem,SHOP_ITEMS } from './shop.js?v=30';
-import { drawSpecimen } from './squish-art.js?v=32';
-import { protectToy } from './treasure.js?v=32';
+import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=33';
+import { claimHomeGift, claimGardenSpecimen, HOME_GIFT_LIMIT, HOME_GRID, homeShelves, homeSoldiers, setFurniture } from './home-state.js?v=33';
+import { applyShopKit,equipShopItem,SHOP_ITEMS } from './shop.js?v=33';
+import { drawSpecimen } from './squish-art.js?v=33';
+import { protectToy, breakTickets } from './treasure.js?v=33';
 
 const el=id=>document.getElementById(id);
 const slotPoint=i=>({x:11+(i%6)*15.6,y:49+Math.floor(i/6)*17});
@@ -20,7 +20,7 @@ const room=`<svg class="home-scenery" aria-hidden="true" viewBox="0 0 720 360" p
  <path fill="url(#room-paper)" d="M0 0h720v163H0Z"/><path d="M0 159h720v201H0Z" fill="url(#room-floor)"/><path d="M0 148h720v13H0Z" fill="#c48e6e"/><path d="M0 149h720" stroke="#ffe6b8" stroke-width="4"/>
  <path d="M288 128V62q0-40 70-40t70 40v66Z" fill="#8f624e"/><path d="M296 119V64q0-33 62-33t62 33v55Z" fill="#a9e2e8"/><path d="M296 97q25-30 63 4 40-38 61 5v13H296Z" fill="#9ac484"/><path d="M358 32v88m-62-42h124" stroke="#fff1cd" stroke-width="7"/><path d="M296 37q-5 61-20 76 15 8 39 2-15-37-19-78m124 0q5 61 20 76-15 8-39 2 15-37 19-78" fill="#c68abd"/>
  <path d="M283 125h149v10H283Z" fill="#fff1d3"/><rect x="64" y="41" width="69" height="70" rx="11" fill="#bc8d6d"/><rect x="70" y="47" width="57" height="58" rx="8" fill="#ffedce"/><path d="M90 68q-7-10-14 1-4 6 4 17 17 17 29-1 8-11 1-18-7-7-15 1Z" fill="#e7a3a7"/><g fill="#fff4cc"><path d="m597 50 6 14 15 2-11 10 3 15-13-7-13 7 3-15-11-10 15-2Z"/><circle cx="628" cy="98" r="7"/></g></svg>`;
-export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,preview,cue,lessMotion,playToy,playStreak,fight}){
+export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,preview,cue,lessMotion,playToy,playStreak,openSquishChest,practiceKuku,practiceWriting,fight}){
  let zone='room',mode='walk',chosen=null,back='title',district=0,trainingChoice=null;
  let hero={x:48,y:82},target={...hero},message='';
  const owned=()=>FURNITURE.filter(item=>profile.shop.owned.includes(item.id));
@@ -60,9 +60,11 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
    (clear?'':'<button type="button" class="home-toy-lock" data-home-protect="'+figure.id+'" aria-pressed="'+locked+'" aria-label="'+safe(figure.name)+'の '+safe(rarity)+'を ほご">'+protectText(locked)+'</button>')+'</div>';
   }).join('');
   openPanel('home','<div class="home-shell">'+nav(true)+heading(title,clear?'クリアで もらった こわれない スクイーズ。':'えらんで ぷにぷに。れんぞくなら 1タップで われるよ。')+
+   (!clear&&openSquishChest?'<div class="shelf-chest-entry">'+button('home-gacha-door',breakTickets(profile).available?'🎟 10れんけん '+breakTickets(profile).available+'まい':'🎁 たからばこへ')+'</div>':'')+
    (!clear&&playStreak&&items.length?'<div class="streak-shelf-entry">'+button('home-streak','💥 れんぞくで わる',true)+'<small>🔒 ほごした しゅるいは のこるよ。</small></div>':'')+
    '<div class="home-display-grid" aria-label="'+title+'">'+cards+'</div>'+
    (items.length?'':'<p class="home-empty">'+(clear?'まだ ないよ。たたかいで なみを クリアすると もらえるよ。':'まだ ないよ。おみせの たからばこで みつけよう。')+'</p>')+'</div>');
+  if(el('home-gacha-door'))on('home-gacha-door',()=>openSquishChest(()=>shelf(kind)));
   if(el('home-streak'))on('home-streak',()=>playStreak(()=>shelf(kind)));
   for(const node of el('panel').querySelectorAll('[data-home-protect]')){
    node.onclick=()=>{
@@ -87,7 +89,8 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   const chosen=weapons.find(w=>w.id===trainingChoice)??weapons.find(w=>w.id===worn)??weapons[0];
   if(!chosen)return;
   trainingChoice=chosen.id;
-  openPanel('home','<div class="home-shell">'+nav(true)+heading('ぶきの れんしゅうば','ぶきを えらんで、おおきく みよう。')+
+  openPanel('home','<div class="home-shell">'+nav(true)+heading('くんれんじょう','かきとりで ごほうびを もらったり、ぶきを ためしたり しよう。')+
+   '<section class="home-writing-entry"><span aria-hidden="true">✎</span><div><strong>かきとり くんれん</strong><small>10もん クリアで、ぶきや アイテムに ちかづくよ。</small></div>'+button('home-writing','くんれんする',true)+'</section>'+
    '<section class="home-training-preview"><div class="home-training-art"><canvas id="home-training-large" width="366" height="205" aria-hidden="true"></canvas><span aria-hidden="true">'+safe(chosen.icon??'✦')+'</span></div>'+
    '<div><h3>'+safe(chosen.name)+'</h3><p>'+safe(chosen.description)+'</p>'+
    (chosen.detail?'<small>'+safe(chosen.detail)+'</small>':'')+
@@ -96,6 +99,7 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
    '<div class="home-display-grid" aria-label="もっている ぶき">'+weapons.map(item=>
     '<button type="button" class="home-display-card" data-training="'+item.id+'" aria-pressed="'+(item.id===chosen.id)+'"><canvas width="218" height="145" aria-hidden="true"></canvas><strong>'+safe(item.name)+'</strong><small>'+(item.id===worn?'✓ そうびちゅう':'タップで みる')+'</small></button>').join('')+'</div></div>');
   bindNav(()=>{mode='walk';message='';display();});
+  on('home-writing',()=>practiceWriting(()=>training()));
   preview(el('home-training-large'),chosen);
   for(const node of el('panel').querySelectorAll('[data-training]')){
    preview(node.querySelector('canvas'),weapons.find(w=>w.id===node.dataset.training));
@@ -142,11 +146,12 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   <div class="home-scene${placing?' decorating':''}" id="home-scene" tabindex="0" aria-label="ゆかを タップすると あるけます。やじるしキーでも うごきます。">
     ${gardening?sky:room}<img class="home-backdrop" src="./assets/home/${gardening?'garden':'room'}.webp" alt="" aria-hidden="true" decoding="async">
     ${furnitureMarkup}
+    ${gardening&&!placing&&!profile.home.gardenPicked?'<button type="button" id="garden-squish" class="garden-squish" aria-label="おにわの スクイーズを ひろう"><span aria-hidden="true">🎁</span><small>ひろう</small></button>':''}
     <div class="home-cat" id="home-hero" aria-hidden="true"><canvas width="180" height="124"></canvas><b>もちおう</b></div>
     ${showGuests.map((guest,i)=>`<button type="button" class="home-cat guest" data-guest="${i}" ${placing?'disabled':''} aria-expanded="false" aria-controls="home-bubble" aria-label="${guest.name}のおはなしを ひらく"><canvas width="156" height="113" aria-hidden="true"></canvas><b>${guest.name}</b></button>`).join('')}${gardening?'<button type="button" id="home-bubble" class="home-bubble" hidden></button>':''}${dots}
   </div>
   <p class="home-feedback" id="home-feedback" role="status">${message||(placing?(chosenItem?chosenItem.name+'：＋を タップ':'おきたい かぐを えらぼう'):wards?'きたい ふくを タップ':gardening?(guests.length?'ゆかを タップで あるく。へいしを タップしたら、ふきだしを タップ。':'ゆかを タップで あるく。なかまの へいしは おにわに くるよ。'):'ゆかを タップで あるく。スクイーズは 2つの たなに あるよ。')}</p>
-  <div class="home-actions"><button type="button" id="home-layout" aria-pressed="${placing}">🪑 かぐを おく</button>${gardening?'<button type="button" id="home-training">⚔ ぶきの れんしゅうば</button>':`<button type="button" id="home-wear" aria-pressed="${wards}">👕 きがえる</button>`}<button type="button" id="home-shop">🛍 おみせ</button>${guests.length>6?'<button type="button" id="home-next-guests">🐾 つぎの なかま</button>':''}</div>
+  <div class="home-actions"><button type="button" id="home-layout" aria-pressed="${placing}">🪑 かぐを おく</button>${gardening?'<button type="button" id="home-training">⚔ くんれんじょう</button><button type="button" id="home-kuku">🔢 くく れんしゅう</button>':`<button type="button" id="home-wear" aria-pressed="${wards}">👕 きがえる</button>`}<button type="button" id="home-shop">🛍 おみせ</button>${guests.length>6?'<button type="button" id="home-next-guests">🐾 つぎの なかま</button>':''}</div>
   ${placing?parts.length?'<div class="home-choices" aria-label="もっている かぐ">'+props+'</div>'+(chosen&&profile.home.furniture[chosen]!==undefined?button('home-store','この かぐを しまう'):''):'<p class="home-empty">まだ かぐが ないよ。おみせの「かぐ」を みてみよう。</p>':''}
   ${wards?'<div class="home-choices" aria-label="もっている ふく">'+clothes+'</div>':''}
   ${gardening?'':`<div class="home-shelf-doors" aria-label="スクイーズの たな">
@@ -168,7 +173,15 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   on('home-layout',()=>{mode=placing?'walk':'place';chosen=null;message='';display();});
   if(el('home-wear'))on('home-wear',()=>{mode=wards?'walk':'wardrobe';chosen=null;message='';display();});
   on('home-shop',()=>shop(wards?'outfit':'furniture',display));
-  if(gardening)on('home-training',()=>{message='';training();});
+  if(gardening){
+   on('home-training',()=>{message='';training();});
+   on('home-kuku',()=>practiceKuku(display));
+   if(el('garden-squish'))on('garden-squish',()=>{
+    const gift=update(()=>claimGardenSpecimen(profile));
+    if(!gift)return say('まだ ひろえなかったよ。');
+    cue('unbox-'+gift.rarity,.82);message='🎁 '+gift.name+'を ひろったよ！';display();
+   });
+  }
   else {
    for(const canvas of el('panel').querySelectorAll('[data-door-preview]')){
     drawSpecimen(canvas,shelves[canvas.dataset.doorPreview][0].figure,{tiny:true});

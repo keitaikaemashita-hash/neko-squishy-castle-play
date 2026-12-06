@@ -171,12 +171,62 @@ export function glitterBurst(ctx,width,height,rarity,progress,soft=false,kind=''
 
 // A bright local snap, followed by slowly settling powder, stars and glass beads.
 // Compose several layers on one transparent canvas so a new pop never wipes a tail.
-export function shelfPopBurst(ctx,width,height,rarity,age,soft=false,seed=1){
-  if(age<0||age>=1.65)return;
+export const STREAK_GLITTER_MS=1960;
+
+// CSS object-fit:contain preserves the shared toy/glitter coordinate system.
+export function streakPoint(x,y,rect,width=520,height=340) {
+  const factor=Math.min(rect.width/width,rect.height/height)||1;
+  const xx=(x-rect.left-(rect.width-width*factor)*.5)/factor;
+  const yy=(y-rect.top-(rect.height-height*factor)*.5)/factor;
+  return {x:Math.min(width*.94,Math.max(width*.06,xx)),y:Math.min(height*.89,Math.max(height*.11,yy))};
+}
+
+// Wedges sample the actual departing toy, not generic particles. Brittle
+// pieces shear apart; jelly and foam stretch, sag and leave tinted droplets.
+export function streakFragments(ctx,image,{x,y,age,kind,seed=1,tint='#fa98c4'}){
+  if(!image || age<0 || age>.325)return;
+  const hard=kind==='wax'||kind==='hard', wool=kind==='fur'||kind==='foam';
+  const count=hard?7:wool?4:5, span=age/.325, t=ease(span);
+  const w=image.width,h=image.height, seamX=w*.5+(x-w*.5)*.38,seamY=h*.5+(y-h*.5)*.30;
+  for(let i=0;i<count;i++){
+    const angle0=(i+(random(i,seed)-.5)*.34)*TAU/count;
+    const angle1=(i+1+(random((i+1)%count,seed)-.5)*.34)*TAU/count;
+    const angle=(angle0+angle1)*.5,d=43+random(i,seed+3)*(hard?109:72);
+    const dir=Math.cos(angle), v=Math.sin(angle);
+    ctx.save();
+    ctx.globalAlpha=(1-span**1.13)*.94;
+    ctx.translate(seamX+dir*d*t,seamY+v*d*t*.74+span*span*45);
+    ctx.rotate((i%2?1:-1)*t*(hard?.66:.23));
+    if(!hard)ctx.scale(1+(wool?.11:.23)*Math.sin(Math.PI*span),1-(wool?.10:.20)*Math.sin(Math.PI*span));
+    ctx.beginPath();ctx.moveTo(0,0);
+    ctx.lineTo(Math.cos(angle0)*w*2,Math.sin(angle0)*w*2);
+    ctx.lineTo(Math.cos(angle1)*w*2,Math.sin(angle1)*w*2);
+    ctx.closePath();ctx.clip();
+    ctx.drawImage(image,-seamX,-seamY);
+    ctx.restore();
+  }
+  if(!hard){
+    for(let i=0;i<(wool?9:6);i++){
+      const a=i*2.39996+random(i,seed+4)*.6,d=20+random(i,seed+7)*103;
+      ctx.save();
+      ctx.translate(x+Math.cos(a)*d*t,y+Math.sin(a)*d*t+span*span*58);
+      ctx.rotate(a);
+      ctx.globalAlpha=(1-span)*.72;
+      ctx.fillStyle=tint;ctx.beginPath();ctx.ellipse(0,0,wool?9:7+10*t,wool?4.6:3.5,0,0,TAU);ctx.fill();
+      ctx.restore();
+    }
+  }
+}
+
+export function shelfPopBurst(ctx,width,height,rarity,age,soft=false,seed=1,options={}){
+  const local=Number.isFinite(options.x)&&Number.isFinite(options.y), linger=local?STREAK_GLITTER_MS/1000:1.65;
+  if(age<0||age>=linger)return;
   const tier=rarity==='super'?2:rarity==='rare'?1:0;
   const colors=palettes[rarity]?.colors??palettes.normal.colors;
-  const scale=Math.min(width/520,height/340),x=width*.5+(random(seed,8)-.5)*(soft?0:65)*scale,y=height*.51;
-  const snap=clamp(age/.22),tail=clamp((age-.05)/1.60);
+  const scale=Math.min(width/520,height/340);
+  const x=local?options.x:width*.5+(random(seed,8)-.5)*(soft?0:65)*scale,y=local?options.y:height*.51;
+  const chain=local?Math.min(4,Math.max(0,(options.combo??1)-1)):0;
+  const snap=clamp(age/.22),tail=clamp((age-.05)/(linger-.05));
   ctx.save();
   if(snap<1){
     const spread=ease(snap),fade=(1-snap)**1.9;
@@ -186,15 +236,24 @@ export function shelfPopBurst(ctx,width,height,rarity,age,soft=false,seed=1){
       ctx.fillStyle=halo;ctx.globalAlpha=.57*fade;dot(ctx,x,y,(58+spread*72)*scale);
     }
     ctx.strokeStyle=colors[0];ctx.globalAlpha=.92*fade;ctx.lineWidth=(2+3*fade)*scale;
-    ctx.beginPath();ctx.ellipse(x,y,(26+spread*112)*scale,(19+spread*69)*scale,-.12,0,TAU);ctx.stroke();
+    ctx.beginPath();ctx.ellipse(x,y,(26+spread*(112+chain*13))*scale,(19+spread*(69+chain*6))*scale,-.12,0,TAU);ctx.stroke();
     for(let i=0;i<(soft?6:10+tier*4);i++){
       const a=i*2.39996+seed,r=(30+random(i,seed)*54+spread*42)*scale;
       ctx.fillStyle=colors[i%colors.length];ctx.globalAlpha=fade*.91;
       star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r*.68,(4+random(i,seed+2)*7)*scale,a,.22);
     }
   }
+  if(local&&age>.22){
+    const settle=clamp((age-.22)/.25);
+    ctx.globalAlpha=(1-tail)*settle*.33;ctx.fillStyle=colors[0];
+    for(let i=0;i<9+tier*3;i++){
+      const a=random(i,seed+5)*TAU,d=26+random(i,seed+14)*82;
+      const px=x+Math.cos(a)*d*scale,py=Math.min(height*.91,y+26*scale+Math.sin(a)*d*scale*.29);
+      star(ctx,px,py,(1.8+random(i,seed+2)*2.5)*scale,a,.36);
+    }
+  }
   const fly=soft?.42:ease(clamp(age/.66)),fade=(1-tail**1.7)*Math.min(1,age/.028);
-  const count=soft?17+tier*6:37+tier*18;
+  const count=soft?17+tier*6:37+tier*18+chain*4;
   for(let i=0;i<count;i++){
     const a=random(i,seed+10)*TAU,r=31+random(i,seed+11)*181,heavy=i%7===0;
     const px=x+Math.cos(a)*r*scale*fly,py=y+(Math.sin(a)*r*.57*fly+(soft?18:Math.min(69,age**2*(heavy?105:43))))*scale;

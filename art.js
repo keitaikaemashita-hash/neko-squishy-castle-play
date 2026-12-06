@@ -1,11 +1,12 @@
+import { WRITING_WEAPONS } from './writing-rewards.js?v=33';
 import { drawMotionTile, motionFrame, spellRow } from './battle-motion.js?v=30';
 import { drawBattleMoments, drawLocalHit } from './battle-feel.js?v=30';
-import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=30';
-import { backingFor, fitView, viewFor } from './viewport.js?v=30';
-import { starOrbitRadius, magicDry, HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins, watchPosts } from './engine.js?v=32';
+import { cameraFor, FIELD, VIEW, worlds } from './worlds.js?v=33';
+import { backingFor, fitView, viewFor } from './viewport.js?v=33';
+import { starOrbitRadius, magicDry, HOME_RADIUS, escortCount, escortSpot, chestGuardCount, lootGuardSpot, forgeRank, fortGuardCount, friendSpot, patrolPins, watchPosts } from './engine.js?v=33';
 
-import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=30';
-import { SHOP_ITEMS } from './shop.js?v=30';
+import { CHEST_REACH, CHEST_WARNING, fieldChests } from './field-loot.js?v=33';
+import { SHOP_ITEMS } from './shop.js?v=33';
 
 import { paintStageScenery, paintStageEnemy } from './stage-art.js?v=32';
 
@@ -140,6 +141,36 @@ function fieldGem(ctx,x,y,r,time=0,soft=false) {
   polygon(ctx,[[-r*.40,-r*.27],[0,-r*.78],[r*.40,-r*.27]],'#fff1ff');
   stroke(ctx,[rim[0],rim[3]],'#fce2ff',Math.max(.8,r*.09));
   if(!soft||r>=9)star(ctx,-r*.93,(-1.05+(soft?0:Math.sin(phase)*.14))*r,r*.36,'#fff5c5',null,4);
+  ctx.restore();
+}
+// Pickups show a soft cat head, never a coin, blue bead, or purple jewel.
+function fieldSqueeze(ctx,x,y,r,time=0,soft=false,age=1,stack=1){
+  const phase=time*5+x*.04, bounce=soft?0:Math.abs(Math.sin(phase))*2.2;
+  const land=soft?1:Math.min(1,age/.24);
+  ctx.save();
+  ellipse(ctx,x,y+2,r*.86,r*.28,'#56343749');
+  ctx.translate(x,y-r*.46-9*Math.sin(land*Math.PI)-bounce);
+  const puff=soft?1:.96+.04*Math.sin(phase);
+  ctx.scale(r*puff,r/puff);
+  const tone=ctx.createLinearGradient(-.37,-.86,.42,.78);
+  tone.addColorStop(0,'#fffbe6');tone.addColorStop(.50,'#ffc9a8');tone.addColorStop(1,'#f57569');
+  ctx.lineWidth=.13;ctx.lineJoin='round';ctx.strokeStyle='#6a3f54';ctx.fillStyle=tone;
+  ctx.beginPath();ctx.moveTo(-.86,-.17);ctx.quadraticCurveTo(-.90,-.60,-.64,-.89);
+  ctx.quadraticCurveTo(-.49,-.96,-.26,-.61);ctx.quadraticCurveTo(0,-.72,.29,-.58);
+  ctx.quadraticCurveTo(.63,-.99,.74,-.80);ctx.quadraticCurveTo(.98,-.44,.87,-.16);
+  ctx.bezierCurveTo(1.24,.49,.72,.80,0,.82);ctx.bezierCurveTo(-.74,.83,-1.24,.42,-.86,-.17);
+  ctx.closePath();ctx.fill();ctx.stroke();
+  ellipse(ctx,-.31,-.19,.12,.13,'#543545');ellipse(ctx,.31,-.19,.12,.13,'#543545');
+  ellipse(ctx,-.54,.11,.15,.10,'#f27877');ellipse(ctx,.54,.11,.15,.10,'#f27877');
+  stroke(ctx,[[-.19,.03],[-.11,.13],[0,.06],[.11,.13],[.19,.03]],'#633c4b',.08);
+  if(r>=9){
+    star(ctx,-.99,-.85,.28,'#fff4af',null,4);
+    if(!soft)star(ctx,.90,-.91+.09*Math.sin(phase),.22,'#fff4af',null,4);
+    if(stack>1){
+      ellipse(ctx,.88,.61,.42,.41,'#654654');
+      ctx.fillStyle='#fff9e4';ctx.textAlign='center';ctx.textBaseline='middle';ctx.scale(.05,.05);ctx.font='bold 10px system-ui';ctx.fillText(stack,17.6,12.4);
+    }
+  }
   ctx.restore();
 }
 // XP looks like glass, not gold: a blue rim, pale inset, and a white lens glint.
@@ -337,7 +368,9 @@ const inventoryWeaponColors={
   wide:['#c1773c','#ffdc9a'],focus:['#327c9e','#bff6ff'],heavy:['#a34b59','#ffb0a4'],
   quick:['#4f9d79','#daffd0'],hook:['#6943a0','#eed4ff'],fork:['#478ba8','#c2f4ff'],
   broad:['#b56b4c','#fff2b8'],guard:['#5076a0','#d6efff'],lucky:['#a56d46','#ffdf82'],
+  ...Object.fromEntries(WRITING_WEAPONS.map(w=>[w.id,w.palette])),
 };
+const writingWeaponShapes=new Map(WRITING_WEAPONS.map(w=>[w.id,w.shape]));
 const shopArt=new Map(SHOP_ITEMS.map(item=>[item.id,item]));
 const soldierOrdinal=new Map(['companion','defender'].flatMap(category=>SHOP_ITEMS.filter(item=>item.category===category).map((item,i)=>[item.id,i])));
 const outfitTiles=new WeakMap();
@@ -471,6 +504,7 @@ function weaponBadge(ctx,x,y,weapon,scale=1) {
   const palette=inventoryWeaponColors[weapon];
   if(!palette)return;
   const [ink,light]=palette;
+  weapon=writingWeaponShapes.get(weapon)??weapon;
   ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
   ctx.lineWidth=2.3;ctx.lineJoin='round';ctx.lineCap='round';
   if(weapon==='wide'){
@@ -612,7 +646,26 @@ function spriteEnemy(ctx, enemy, time, soft, area) {
     ctx.save();ctx.lineWidth=4;ctx.globalAlpha=Math.min(.78,enemy.wardFlash*5);
     ellipse(ctx,x,y-9,size*.54,size*.45,null,'#c6f9ff');ctx.restore();
   }
+  if(boss&&enemy.bossBrace>0){
+    const r=radius*(1.24+(soft?0:Math.sin(time*5)*.035));
+    ctx.lineWidth=5;
+    ellipse(ctx,x,y-radius*.18,r,r*.96,'#ffcf9f27','#f6b678');
+    ctx.lineWidth=2;
+    ellipse(ctx,x,y-radius*.18,r*.91,r*.89,null,'#fff2c9');
+  }else if(boss&&enemy.bossOpen>0){
+    ctx.lineWidth=3;
+    ellipse(ctx,x,y+radius*.15,radius*1.03,radius*.46,'#c9fff338','#b5fff0');
+  }
   paintStageEnemy(ctx,enemy,time,soft,area);
+  if(enemy.siege){
+    const q=enemy.radius;
+    ctx.lineWidth=4;
+    ellipse(ctx,x,y+q*.38,q*.96,q*.38,'#f2a87429','#b76048');
+    for(const n of [-1,1]){
+      const dx=n*q*.71;
+      polygon(ctx,[[x+dx,y-q*.45],[x+dx+n*10,y-q*.22],[x+dx,y+q*.21]],'#ffcc7f','#965249');
+    }
+  }
   if (enemy.elite && !boss) {
     ctx.lineWidth = 3;
     ellipse(ctx, x, y + size * .14, size * .43, size * .15, null, '#fff4a5');
@@ -625,6 +678,24 @@ function spriteEnemy(ctx, enemy, time, soft, area) {
   }
 }
 
+// World-space bar stays with the castle as the camera moves. Draw it last so
+// a burst, enemy health bar or large character cannot cover it.
+function castleHealthBar(ctx,x,y,run,impact){
+  const f=Math.max(0,Math.min(1,run.hp/run.maxHp));
+  const color=f<=.29?'#e45e73':f<=.56?'#ffc667':'#80e3a9';
+  ctx.save();
+  ctx.fillStyle='#583a58';ctx.strokeStyle=impact?'#ff9a95':'#fff5db';ctx.lineWidth=3;
+  ctx.beginPath();ctx.roundRect(x-87,y-14,174,28,12);ctx.fill();ctx.stroke();
+  ctx.fillStyle='#312639';
+  ctx.beginPath();ctx.roundRect(x-79,y-8,158,16,7);ctx.fill();
+  const width=158*f;
+  if(width>0){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x-79,y-8,width,16,Math.min(7,width/2));ctx.fill();}
+  ctx.font='bold 16px system-ui,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.lineWidth=2.9;
+  ctx.strokeStyle='#3a2a40';ctx.fillStyle='#fffbee';ctx.lineJoin='round';
+  const label=Math.ceil(run.hp)+' / '+Math.ceil(run.maxHp);
+  ctx.strokeText(label,x,y+1);ctx.fillText(label,x,y+1);
+  ctx.restore();
+}
 function enemyAim(ctx,e,soft) {
   const {x,y}=e, a=e.aim, boss=e.type==='boss', t=Math.max(0,1-a.left/a.total);
   const d=Math.hypot(a.x-x,a.y-y);
@@ -637,6 +708,13 @@ function enemyAim(ctx,e,soft) {
   ctx.setLineDash([8,12]);
   if(!soft)ctx.lineDashOffset=-t*22;
   stroke(ctx,[[x+dx*e.radius,y+dy*e.radius],[x+dx*span,y+dy*span]],boss?'#ffd7bd':'#f6d8ff',boss?4.5:3);
+  if(a.fan){
+    const angle=Math.atan2(dy,dx);
+    for(const turn of [-.36,.36]){
+      const ux=Math.cos(angle+turn),uy=Math.sin(angle+turn);
+      stroke(ctx,[[x+ux*e.radius,y+uy*e.radius],[x+ux*span,y+uy*span]],'#d897b380',3);
+    }
+  }
   ctx.setLineDash([]);
   ctx.lineWidth=3;
   ellipse(ctx,a.x,a.y,r,r,boss?'#f493934d':'#c6a2e34d','#843f70');
@@ -987,7 +1065,7 @@ function defenseGround(ctx, area) {
 function flight(ctx, part, player, soft) {
   const bank = part.style === 'bank', spill = part.style === 'spill', stationaryTarget = bank || spill;
   const magnetBead=part.style==='magnet-bead'||(part.style==='bead'&&part.magnet), bead=part.style==='bead'||magnetBead;
-  const gem=part.style==='gem', magnet=part.style==='magnet'||magnetBead;
+  const squeeze=part.style==='squeeze', gem=part.style==='gem', magnet=part.style==='magnet'||magnetBead;
   const time = Math.max(0,Math.min(1,1-part.life/part.duration));
   const t = time ** (bank ? 1.05 : 1.65);
   const tx = stationaryTarget ? part.tx : player.x, ty = stationaryTarget ? part.ty : player.y - 17;
@@ -999,10 +1077,11 @@ function flight(ctx, part, player, soft) {
   ctx.globalAlpha = Math.min(1, part.life * 9);
   if (magnet) magnetTrail(ctx,x,y,tx,ty,soft,false,bead);
   if (!soft) {
-    ellipse(ctx, x - (tx - part.x) * .10, y + 9, bead?5:8, bead?5:8, gem?'#e886fc82':bead?'#a3eff682':'#ffdf7d92');
-    star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bead?5:bank?11:8, gem?'#fbe4ff':bead?'#e5feff':'#fff3b5', null, 4);
+    ellipse(ctx, x - (tx - part.x) * .10, y + 9, bead?5:8, bead?5:8, squeeze?'#ffc3a382':gem?'#e886fc82':bead?'#a3eff682':'#ffdf7d92');
+    star(ctx, x + (part.i % 2 ? 12 : -12), y - 9, bead?5:bank?11:8, squeeze?'#fff4b6':gem?'#fbe4ff':bead?'#e5feff':'#fff3b5', null, 4);
   }
-  if(gem) fieldGem(ctx,x,y,12,0,soft);
+  if(squeeze) fieldSqueeze(ctx,x,y,12,0,soft);
+  else if(gem) fieldGem(ctx,x,y,12,0,soft);
   else if(bead) xpBead(ctx,x,y,8,0,soft,false);
   else coin(ctx, x, y, magnet?10:bank?11:9, soft ? 0 : 1.5 * time + part.i);
   ctx.restore();
@@ -1148,6 +1227,7 @@ function mapDrawer(canvas) {
     ctx.strokeRect(mx(cx), my(cy), mx(view.width) - pad, my(view.height) - pad);
     for (const drop of run.drops) ellipse(ctx, mx(drop.x), my(drop.y), 2.2, 2.2, '#ffe49d');
     for(const gem of run.gemDrops??[])fieldGem(ctx,mx(gem.x),my(gem.y),4,0,true);
+    for(const item of run.squeezeDrops??[])fieldSqueeze(ctx,mx(item.x),my(item.y),4.5,0,true);
     for (const enemy of run.enemies) ellipse(ctx, mx(enemy.x), my(enemy.y),
       enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? 7 : 3.2, enemy.type === 'boss' ? '#ff7fba' : enemy.type==='tin'?'#c0f4ff':'#f68d7e');
     for(const chest of chests) {
@@ -1387,6 +1467,7 @@ export function renderer(canvas, invalidate, minimap) {
       }
     }
     for(const gem of run.gemDrops??[]) if(visible(gem.x,gem.y,30))fieldGem(ctx,gem.x,gem.y,16,run.elapsed,soft);
+    for(const item of run.squeezeDrops??[]) if(visible(item.x,item.y,34))fieldSqueeze(ctx,item.x,item.y,17,run.elapsed,soft,item.age,item.value);
     for(const enemy of run.enemies) if(enemy.aim) enemyAim(ctx,enemy,soft);
     for(const shot of effects.enemyShots??[]) if(visible(shot.x,shot.y,65)) enemyShotArt(ctx,shot,soft);
     for (const enemy of run.enemies) if (visible(enemy.x, enemy.y, enemy.type === 'boss' ? 190 : 105)) layers.push({
@@ -1525,6 +1606,7 @@ export function renderer(canvas, invalidate, minimap) {
       ctx.restore();
     }
 
+    if(visible(gx,gy-132,18))castleHealthBar(ctx,gx,gy-132,run,effects.impact>0);
     if (!compactPixels || run.elapsed < lastMapAt || run.elapsed - lastMapAt >= 1/15) {
       drawMap(run, cx, cy, view, soft, chests, run.elapsed < (effects.castleAlertUntil ?? 0));
       lastMapAt = run.elapsed;

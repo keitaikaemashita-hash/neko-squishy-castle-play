@@ -1,17 +1,20 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=32';
-import { FIELD, toys, upgrades, worlds, trials } from './worlds.js?v=30';
+import { cleanWritingRewards } from './writing-rewards.js?v=33';
+import { cleanWriting } from './writing-state.js?v=33';
+import { cleanKuku, kukuState } from './kuku.js?v=33';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAX_SQUEEZE_DROPS, SQUEEZE_DROP_LIFETIME, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=33';
+import { FIELD, toys, upgrades, worlds, trials } from './worlds.js?v=33';
 
-import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=32';
-import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=30';
+import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=33';
+import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=33';
 
-import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=32';
+import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=33';
 import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=30';
-import { applyShopKit, cleanShop, shopState } from './shop.js?v=30';
+import { applyShopKit, cleanShop, shopState } from './shop.js?v=33';
 
 // v30 clean start: ignore all pre-v30 progress. Never clear unrelated localStorage.
 export const KEY = 'nekoSquishyCastle:3';
 export const createProfile = () => ({
-  version: 2, collection: [], magicUnlocks: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), shop: shopState(), home:homeState(),
+  version: 2, collection: [], magicUnlocks: [], unlocked: 0, complete: false, correct: 0, toyQuestionCount: 0, run: null, treasure: treasureState(), kuku:kukuState(), writing:cleanWriting(), writingRewardLevels:[], shop: shopState(), home:homeState(),
   settings: { math: 'auto', kanji: DEFAULT_KANJI_RATE, kanjiGrade: 'mixed', sound: true, bgm: true, motion: 'system' },
 });
 const validNumber = (value, min, max) => Number.isFinite(value) && value >= min && value <= max;
@@ -35,7 +38,7 @@ function upgradeProgress(run) {
   delete run.starBankMask;
   const sweep=run.clearSweep;
   run.clearSweep=sweep?.wave===run.wave&&['wave','finish'].includes(run.outcome)&&
-    ['coins','gems','xp'].every(k=>valid(sweep[k],1000000))?sweep:null;
+    ['coins','gems','xp'].every(k=>valid(sweep[k],1000000))?{wave:sweep.wave,coins:sweep.coins,gems:sweep.gems,xp:sweep.xp,...(valid(sweep.squeezes,1000000)&&sweep.squeezes?{squeezes:sweep.squeezes}:{})}:null;
   delete run.patrolReady;delete run.rallyUntil;delete run.castleWardUntil;
   run.calls=valid(run.calls,1000000)?run.calls:0;
   return run;
@@ -62,6 +65,7 @@ function upgradeHero(run) {
   run.watchPressure=Array.from({length:4},(_,i)=>validNumber(run.watchPressure?.[i],0,1)?run.watchPressure[i]:0);
   for(const e of run.enemies){
     e.slow=validNumber(e.slow,0,8) ? e.slow : 0;
+    for(const [key,limit] of [['bossOpen',3],['bossBrace',2.2],['bossBraceMin',1.2],['bossMarch',1.5]])if(!validNumber(e[key],0,limit))delete e[key];
     e.rangedAt=validNumber(e.rangedAt,0,86410)?e.rangedAt:run.waveTime+2;
     if(!validPoint(e.aim)||!validNumber(e.aim.total,.76,1.05)||!validNumber(e.aim.left,0,e.aim.total))delete e.aim;
   }
@@ -70,6 +74,12 @@ function upgradeHero(run) {
 function upgradeGroundLoot(run) {
   run.gemSeed=validInt(run.gemSeed,0,4294967295)?run.gemSeed:run.rng;
   run.gemPickups=validInt(run.gemPickups,0,1000000)?run.gemPickups:0;
+  run.squeezeKills=validInt(run.squeezeKills,0,1000000)?run.squeezeKills:0;
+  run.squeezePickups=validInt(run.squeezePickups,0,1000000)?run.squeezePickups:0;
+  run.squeezeGranted=validInt(run.squeezeGranted,0,run.squeezePickups)?run.squeezeGranted:0;
+  run.squeezeDrops=Array.isArray(run.squeezeDrops)?run.squeezeDrops.slice(0,MAX_SQUEEZE_DROPS)
+    .filter(d=>validPoint(d)&&validNumber(d.age,0,SQUEEZE_DROP_LIFETIME)&&validInt(d.value,1,1000))
+    .map(({x,y,age,value})=>({x,y,age,value})):[];
   run.gemDrops=Array.isArray(run.gemDrops)?run.gemDrops.slice(0,MAX_GEM_DROPS)
     .filter(gem=>validPoint(gem)&&validNumber(gem.age,0,GEM_LIFETIME))
     .map(({x,y,age})=>({x,y,age})):[];
@@ -152,6 +162,9 @@ export function readProfile(storage) {
       if (validInt(source.unlocked, 0, worlds.length - 1)) profile.unlocked = source.unlocked;
       profile.complete = source.complete === true;
       profile.treasure = cleanTreasure(source.treasure);
+      profile.kuku = cleanKuku(source.kuku);
+      profile.writing = cleanWriting(source.writing);
+      profile.writingRewardLevels=cleanWritingRewards(source.writingRewardLevels);
       profile.shop = cleanShop(source.shop);
       profile.home = cleanHome(source.home,profile.shop.owned);
       if (validInt(source.toyQuestionCount, 0, 1000000)) profile.toyQuestionCount = source.toyQuestionCount;

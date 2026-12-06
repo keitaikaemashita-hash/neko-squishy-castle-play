@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 110">
+ <defs><linearGradient id="body" x2=".22" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#c0f2ef"/><stop offset="1" stop-color="#69b9d7"/></linearGradient></defs>
+ <ellipse cx="76" cy="99" rx="52" ry="6" fill="#715468" opacity=".18"/>
+ <g stroke="#815a73" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"><path d="M22 75q5 17 54 18 49-1 55-18l-5-11H28Z" fill="#b7c4d9"/><ellipse cx="76" cy="67" rx="49" ry="17" fill="#dce7e6"/><ellipse cx="76" cy="66" rx="39" ry="11" fill="#96d9e4"/><path d="M70 67 66 41h20l-4 26Z" fill="url(#body)"/><path d="M66 49q10 5 20 0M69 62q6 4 14 0" stroke="#e5fbf7" fill="none"/><path d="M65 38 73 27q3-7 9 0l7 11q5 9-12 10-17-1-12-10Z" fill="#c6f1ed"/><path d="M76 27V17M66 38q-10-10-17 6m36-7q11-9 18 6m-41-5q-13 0-18 17m44-16q11 0 17 17" fill="none" stroke="#6cbdd2"/><circle cx="50" cy="59" r="3" fill="#def7f4" stroke="#6cbdd2"/><circle cx="108" cy="56" r="3" fill="#def7f4" stroke="#6cbdd2"/><path d="M47 78q29 10 58 0" fill="none" stroke="#f0f5ec"/></g>
+ </svg>

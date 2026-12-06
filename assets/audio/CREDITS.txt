@@ -8,3 +8,16 @@ https://maou.audio/bgm_8bit27/
 利用ルール：https://maou.audio/rule/
 これらは「ねこねこ スクイーズ城」に組み込んで使用する音源です。
 音源を素材として再配布・販売することはできません。
+
+ステージ2（はちみつのおか）：honey.m4a — 8bit17「のどかなみどり」（公式ループ版）
+https://maou.audio/bgm_8bit17/
+ステージ3（ソーダのみずうみ）：soda.m4a — 8bit28「バーダックマン」（公式ループ版）
+https://maou.audio/bgm_8bit28/
+ステージ4（すみれのもり）：violet.m4a — 8bit03「くじけぬもの」（公式ループ版）
+https://maou.audio/bgm_8bit03/
+ステージ5（ももいろのそら）：peach.m4a — 8bit02「こうだいなせかい」（公式ループ版）
+https://maou.audio/bgm_8bit02/
+ステージ6（おつきみのしろ）：moon.m4a — 8bit09「ムーンイクラマン」（公式ループ版）
+https://maou.audio/bgm_8bit09/
+中ボス・大ボス：boss.m4a — 8bit18「しゅくめいのたたかい」（公式ループ版）
+https://maou.audio/bgm_8bit18/

@@ -1,0 +1,112 @@
+/* The garden's painted sign colors, with stable large answer targets for touch. */
+.tile-kuku{--face:#d9eee8;--line:#7da89a;--label:#315f59}
+#title-kuku span{font-size:clamp(.72rem,1.86vmin,.91rem);line-height:1.12}
+.cover-destinations:has(.tile-kuku){grid-template-columns:repeat(4,minmax(0,1fr));width:min(100%,414px)}
+#home-kuku{background:#e2f1dc;border-color:#90ac80;color:#3f5e44}
+dialog[data-mode="kuku"]{color:#4d374e;background:linear-gradient(155deg,#fff9e9,#f7e9ee)}
+dialog[data-mode="kuku"] #panel{display:block;padding:clamp(10px,3vw,28px)}
+.kuku-shell{display:grid;gap:clamp(6px,1.45dvh,13px)}
+.kuku-nav{display:flex;justify-content:flex-start}
+.kuku-nav .button{min-height:42px;width:auto;margin:0;padding:8px 12px;background:#fffbed;text-align:left;border:1px solid #ccb6c8;color:#59435c}
+.kuku-hero{border:1px solid #e7c596;border-radius:20px;display:flex;align-items:center;gap:10px;padding:8px 13px;background:linear-gradient(140deg,#fff5d1,#fce0c8)}
+.kuku-hero svg{width:clamp(46px,16cqw,94px);height:auto;flex:none}
+.kuku-hero h2,.kuku-caption h2{margin:0;line-height:1.1;color:#5e3b57;font-size:clamp(1.35rem,4vw,1.9rem)}
+.kuku-hero p,.kuku-prize p{margin:.25rem 0 0;font-size:clamp(.86rem,2.7vw,1rem);line-height:1.4}
+.kuku-prompt{margin:0;color:#5b455e;font-size:1rem}
+.kuku-dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.kuku-ticket{min-height:clamp(68px,12dvh,128px);display:grid;justify-items:center;align-content:center;position:relative;gap:1px;padding:5px 3px;border:1px solid #bfa9b4;border-bottom:4px solid #ac8e9f;border-radius:15px;color:#553954;background:linear-gradient(145deg,#fffaee,color-mix(in srgb,var(--ribbon) 29%,#fff6e3));cursor:pointer;touch-action:manipulation;isolation:isolate}
+.kuku-ticket:active{translate:0 2px}
+.kuku-ticket b{display:inline-flex;gap:3px;align-items:baseline;line-height:1;font-size:clamp(1.35rem,4vw,2rem);font-weight:900}
+.kuku-ticket small{font-size:.7em;font-weight:800}
+.kuku-ticket em{border-radius:20px;padding:1px 5px;color:#215344;background:#f0f8e9;font-size:.63rem;font-style:normal;position:absolute;bottom:4px;right:3px;border:1px solid #97bd81}
+.kuku-card-art{display:block;width:51px;height:39px}
+.kuku-card-art img,.kuku-prize-art img{display:block;width:100%;height:100%;object-fit:contain}
+.kuku-round,.kuku-prize{display:grid;gap:clamp(6px,1.5dvh,12px)}
+.kuku-caption{display:flex;align-items:center;justify-content:space-between}
+.kuku-caption b{font-size:.92rem;background:#f2e5f1;border-radius:2em;padding:.3em .65em;color:#5a405f}
+.kuku-progress{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;text-align:center}
+.kuku-progress i{font-style:normal;color:#8a728d;background:#f6edf5;border:1px solid #d5bed5;border-radius:8px;min-width:0;font-size:.91rem}
+.kuku-progress i.earned{background:#fce2a3;border-color:#d3a46a;color:#845229}
+.kuku-progress i.now{border-color:#9f7798;color:#61416b}
+.kuku-equation{display:flex;gap:clamp(7px,2.8vw,21px);justify-content:center;align-items:baseline;text-align:center;margin:2px 0 0;border:2px dashed #dcb597;border-radius:18px;background:#fff5dd;font-size:clamp(2rem,8vw,4.25rem);line-height:1.42;font-weight:900;color:#583a51;font-variant-numeric:tabular-nums}
+.kuku-equation i{font-size:.74em;color:#795d77;font-style:normal}
+.kuku-equation.is-right{background:#e2f3d9;border-color:#8ba884;color:#32614c}
+.kuku-answers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kuku-answers .button{height:clamp(52px,11dvh,80px);font-size:clamp(1.45rem,5.5vw,2.4rem);font-weight:900;border:1px solid #a785b2;border-bottom:4px solid #9676a8;border-radius:15px;background:#f1e6fc;color:#50365e;font-variant-numeric:tabular-nums}
+.kuku-answers .button.is-try{opacity:.67;background:#f3e4e9;color:#643f57}
+.kuku-answers .button.is-answer{opacity:1;background:#ceeccb;border-color:#81a880;color:#2d5544}
+.kuku-bottom{display:flex;flex-wrap:wrap;gap:5px 8px;align-items:center}
+.kuku-bottom .button{width:auto;min-height:42px;margin:0;padding:7px 11px;color:#56405c;background:#fffbed;border:1px solid #c9b4c7}
+.kuku-bottom p{flex:1;min-width:124px;margin:0;font-size:.86rem;font-weight:750}
+.kuku-hint{background:#fbedd1;padding:6px 8px 8px;border:1px solid #ddbd95;border-radius:13px;font-size:.81rem;}
+.kuku-pears{margin-top:5px;display:grid;grid-template-columns:repeat(3,1fr);gap:3px}
+.kuku-pears span{display:grid;grid-template-columns:repeat(5,9px);align-items:center;gap:3px;justify-content:center;min-height:15px;border-radius:5px;background:#e9f0da;padding:3px;border:1px solid #a5bc93}
+.kuku-pears span:nth-child(3n+2){background:#ffedce;border-color:#d9b381}
+.kuku-pears span:nth-child(3n){background:#efdcf1;border-color:#c7a5c7}
+.kuku-pears i{background:#587b58;border-radius:50%;width:7px;height:7px;margin:auto}
+.kuku-pears span:nth-child(3n+2) i{background:#a36844}
+.kuku-pears span:nth-child(3n) i{background:#805a91}
+.kuku-prize{text-align:center;justify-items:center}
+.kuku-prize h3{margin:0;color:#674258}
+.kuku-prize-art{width:clamp(120px,30vw,190px);height:clamp(100px,25dvh,170px);position:relative;background:radial-gradient(closest-side,color-mix(in srgb,var(--prize) 66%,#fff4c4),transparent 99%);padding:5px}
+.kuku-prize-art span{position:absolute;top:5px;right:10px;color:#9b642d;font-size:1.5rem}
+.kuku-prize .button{max-width:345px}
+.new-prize .kuku-prize-art{animation:kuku-gift .55s cubic-bezier(.10,.65,.33,1.24)}
+@keyframes kuku-gift{0%{transform:scale(.56) rotate(-10deg);opacity:.25}100%{transform:scale(1) rotate(0);opacity:1}}
+@media(max-height:525px) and (orientation:landscape){
+ .kuku-hero svg{width:48px}
+ .kuku-dirs{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .kuku-equation{line-height:1.08;font-size:2.25rem}
+ .kuku-pears{grid-template-columns:repeat(5,1fr)}
+}
+@media(prefers-reduced-motion:reduce){.new-prize .kuku-prize-art{animation:none}}
+
+/* No dragging required: every correct answer places a full piece. */
+.kuku-question-row{min-width:0}
+.with-puzzle .kuku-question-row{display:grid;grid-template-columns:minmax(100px,32%) minmax(0,1fr);align-items:center;gap:clamp(5px,2vw,18px)}
+.with-puzzle .kuku-equation{min-width:0;padding-inline:3px;font-size:clamp(1.45rem,6vw,3.7rem);gap:clamp(3px,1.78vw,16px)}
+.kuku-puzzle{position:relative;padding:5px;border-radius:12px;border:1px solid #ad909f;background:#fff2d9;box-shadow:inset 0 0 0 2px #fffaf0}
+.kuku-puzzle-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));aspect-ratio:152/110;border-radius:7px;overflow:hidden;background:color-mix(in srgb,var(--puzzle-dye) 49%,#fff6e5)}
+.kuku-piece{min-width:0;display:grid;place-content:center;position:relative;isolation:isolate;border-radius:3px;box-shadow:inset 0 0 0 1px #87678060;background:#fff8e996}
+.kuku-piece i{font-style:normal;color:#725a6d;font-size:clamp(.6rem,1.8vw,1rem)}
+.kuku-piece.is-filled{background-image:var(--puzzle-picture);background-color:transparent;background-repeat:no-repeat;background-size:300% 300%;background-position:var(--piece-x) var(--piece-y)}
+.kuku-piece.is-filled i{visibility:hidden}
+.kuku-piece.just-filled{z-index:2;animation:kuku-piece-drop .23s cubic-bezier(.22,.68,.31,1.28) both}
+.kuku-piece.just-filled::after{content:"";position:absolute;inset:0;border:2px solid #fff8cd;pointer-events:none;border-radius:3px;animation:kuku-piece-trace .23s ease-out both}
+.kuku-puzzle-label{display:flex;justify-content:space-between;align-items:baseline;gap:2px;padding-inline:1px;margin-top:3px;color:#604559;font-size:clamp(.61rem,1.5vw,.8rem);font-weight:800;line-height:1;white-space:nowrap}
+.kuku-puzzle-label strong{font-size:.92em;font-variant-numeric:tabular-nums}
+@keyframes kuku-piece-drop{0%{transform:translateY(-8px) scale(.73);opacity:.2}100%{transform:none;opacity:1}}
+@keyframes kuku-piece-trace{0%{opacity:1}100%{opacity:0}}
+@media(max-height:525px) and (orientation:landscape){
+ .with-puzzle .kuku-question-row{grid-template-columns:minmax(92px,20%) minmax(0,1fr)}
+ .with-puzzle .kuku-equation{font-size:2.05rem}
+}
+@media(max-width:360px){
+ .with-puzzle .kuku-question-row{grid-template-columns:minmax(84px,27%) minmax(0,1fr)}
+ .kuku-puzzle{padding:3px}
+}
+@media(prefers-reduced-motion:reduce){.kuku-piece.just-filled,.kuku-piece.just-filled::after{animation:none}.kuku-piece.just-filled::after{display:none}}
+
+.kuku-still .kuku-piece.just-filled,.kuku-still .kuku-piece.just-filled::after{animation:none}.kuku-still .kuku-piece.just-filled::after{display:none}
+
+.kuku-mode-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.kuku-mode{min-height:120px;display:grid;justify-items:center;align-content:center;gap:5px;padding:10px 5px;border:1px solid #b597a9;border-bottom:4px solid #ab8499;border-radius:16px;cursor:pointer;touch-action:manipulation;color:#583b57;background:#f5e7f4}
+.kuku-mode.practice{background:#f9e8cf;border-color:#cc9b74;color:#63452f}
+.kuku-mode b{font-size:clamp(1rem,4vw,1.45rem)}
+.kuku-mode span{font-size:clamp(1.1rem,5vw,1.7rem)}
+.kuku-mode small{line-height:1.43;font-size:clamp(.68rem,2.5vw,.85rem);font-weight:700}
+.kuku-drawn{display:grid;justify-items:center;gap:2px;padding:12px 7px;background:#f4e4f2;border:2px solid #be9fc0;border-radius:17px;color:#58365f}
+.kuku-drawn span{font-size:.9rem;font-weight:750}
+.kuku-drawn strong{font-size:clamp(2.2rem,9vw,3.7rem);line-height:1.1}
+.kuku-drawn small{font-size:.54em;margin-left:.12em}
+.kuku-rule{margin:0;text-align:center;line-height:1.5;font-weight:750}
+.kuku-timer{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:center;min-height:24px;color:#426356}
+.kuku-timer time{font-size:.87rem;font-weight:850;font-variant-numeric:tabular-nums;min-width:8.5em}
+.kuku-timer progress{width:100%;height:12px;appearance:none;border:0;border-radius:50px;background:#eae0e4;overflow:hidden;accent-color:#6fa182}
+.kuku-timer progress::-webkit-progress-bar{background:#eae0e4;border-radius:50px}
+.kuku-timer progress::-webkit-progress-value{background:#6fa182;border-radius:50px}
+.kuku-timer progress::-moz-progress-bar{background:#6fa182;border-radius:50px}
+.kuku-timer.is-low{color:#8b3b4f}
+.kuku-timer.is-low progress::-webkit-progress-value{background:#c66b7b}
+.kuku-timer.is-low progress::-moz-progress-bar{background:#c66b7b}
+.kuku-result-count{display:block;font-size:clamp(1.4rem,6vw,2.6rem);color:#624361}

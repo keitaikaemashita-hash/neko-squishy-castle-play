@@ -1,11 +1,11 @@
 import { emptyCombatBeat, recordLaunch } from './combat-mix.js?v=30';
 import { motionPower, reach, spellRow } from './battle-motion.js?v=30';
 import { battleMoment, strongestHit } from './battle-feel.js?v=30';
-import { FIELD, trials, upgrades, worlds } from './worlds.js?v=30';
+import { FIELD, trials, upgrades, worlds } from './worlds.js?v=33';
 
 import { stagePlan, patternFor, spawnTimeFor } from './waves.js?v=30';
-import { ATTACKS, TECH_CAP } from './field-loot.js?v=30';
-import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=30';
+import { ATTACKS, TECH_CAP } from './field-loot.js?v=33';
+import { defaultShopKit, shopRoleId, SHOP_BOOST_STATS, SHOP_SOLDIERS, SHOP_WEAPONS } from './shop.js?v=33';
 
 const { width, height, gate } = FIELD;
 export const BURST_CHARGE = 12;
@@ -50,6 +50,16 @@ export const techniqueUnlocks=run=>cleanTechids([...Object.keys(run?.techs??{}).
 const MAX_BEADS = 168;
 const MAX_COINS = 390;
 export const MAX_GEM_DROPS = 32;
+export const MAX_SQUEEZE_DROPS = 32;
+// Age is for the landing animation only. Uncollected toys are always recovered on a wave clear.
+export const SQUEEZE_DROP_LIFETIME = 86400;
+export const squeezeStageTarget = run => 26 + run.area*2 + (run.trial===null?0:2);
+function crossedSqueezeBudget(run, kills) {
+  const bosses = run.battlePacing===2?2:1;
+  const regular = [0,1,2].reduce((sum,wave)=>sum+stagePlan({area:run.area,trial:run.trial,battlePacing:run.battlePacing,wave}).total,0)-bosses;
+  const budget = squeezeStageTarget(run)-bosses;
+  return kills<regular&&Math.floor((kills+1)*budget/regular)>Math.floor(kills*budget/regular);
+}
 export const GEM_LIFETIME = 75;
 export const gemDropChance = enemy => enemy.type === 'mini' ? 0 : enemy.type === 'boss' ? .28 : enemy.elite ? .06 : .01;
 export function dropsGem(seed, enemy) {
@@ -97,6 +107,7 @@ export function newRun(area, trial = null, seed = Date.now(), unlockedTechs=[]) 
     arena: 4, battlePacing:2, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, legacyMagicRank:0, starFollowers:0, starRushUntil:0, starBurstAt:0, magic:MAGIC_MAX, clearSweep:null, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, magicRush:false, spellAt: 0,
     charge: 0, chain: 0, chainUntil: 0, bossSpawned: false, midbossSpawned:false, bossAlertUntil:0,
     gemSeed:seed>>>0, gemDrops:[], gemPickups:0,
+    squeezeKills:0, squeezeDrops:[], squeezePickups:0, squeezeGranted:0,
     magCalls:0, magArrival:0, magValue:0, magXp:0, beadPickups:0, beads:[], chestSpeedUntil:0, chestXpUntil:0,
     power: 0, friend: rule === 'team' ? 1 : 0, castle: 0, enemies: [], drops: [],
     attack: 0, spawnAt: .25, spawned: 0, serial: 0, kills: 0, hits: 0, outcome: 'play',
@@ -130,6 +141,7 @@ export function nextWave(run) {
   // The clear settlement already banked remaining drop items.
   run.beads ??= [];
   run.gemDrops ??= [];
+  run.squeezeDrops ??= [];
   run.player = position();
   run.hp = Math.min(run.maxHp, run.hp + Math.ceil(run.maxHp * .33));
   run.outcome = 'play';
@@ -143,6 +155,14 @@ export const escortCount = run => Math.min(OTOMO_CAP, Number(!!shopRoleId(run,'c
 export const otomoDamage = (run,base=4) => base + rankFromLevel(run)*.30;
 export const guardDamageBonus = run => forgeRank(run,'power')*.34;
 export const guardRangeBonus = run => forgeRank(run,'friend')*5;
+export const WATCH_COUNTER_RANK=3;
+export function sentryCounterTarget(run,post){
+  const rank=forgeRank(run,'friend');
+  if(rank<WATCH_COUNTER_RANK || post.pressure>=.67)return null;
+  const reach=278+rank*5;
+  return run.enemies.reduce((best,e)=>e.type==='caster'&&watchLane(e)===post.side&&distance(post,e)<=reach&&
+    (!best||distance(post,e)<distance(post,best))?e:best,null);
+}
 export const fortGuardCount = run => Math.max(fortRank(run.deposited),Number(forgeRank(run,'power')>0||forgeRank(run,'friend')>0));
 export const chestGuardCount = run => Math.max(shopRoleId(run,'defender')?1:0,Math.min(4,run.chestGuards??0));
 
@@ -270,8 +290,9 @@ function spawn(run, type, x, y, elite = false, rush = false, midboss=false) {
   if (boss) run.bossSpawned = true;
   if(midboss)run.midbossSpawned=true;
   const hp = midboss?131+16*run.area+37*Number(run.trial!==null):type==='tin'?spec.hp+run.area:spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
+  const durable = boss ? Math.round(hp*1.30) : midboss ? Math.round(hp*1.12) : hp;
   run.enemies.push({
-    id: ++run.serial, x, y, type, elite, rush, ...(midboss?{midboss:true}:{}), hp, max:hp, radius: spec.radius * (midboss?1.89:elite ? 1.60 : 1.16),
+    id: ++run.serial, x, y, type, elite, rush, ...(midboss?{midboss:true}:{}), hp:durable, max:durable, radius: spec.radius * (midboss?1.89:elite ? 1.60 : 1.16),
     speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? (type==='dash'?1.14+run.area*.012:1.10) : 1),
     attackAt: 0, rangedAt:run.waveTime+1.7+(run.serial%5)*.39, hit: 0, slow: 0, stage: 0, cue: 0,
   });
@@ -307,18 +328,26 @@ function waveSpawns(run) {
     : index<plan.build ? 7+run.wave+Math.floor(run.area/2) : 9+run.wave+Number(index%5===0);
   const group=Math.min(number,boundary-index-(boundary===total&&reserveBoss()?1:0));
   for(let i=0;i<group;i++){
+    const siege=run.battlePacing===2&&rush&&index<=plan.rush+3&&run.wave>=1&&run.trial===null&&i<Math.min(group,run.wave===2?8:4);
     const side=patternFor(run,plan,index,i);
     const family=chooseType(run,rush);
     // Replace a few regular spawns, not a full front; no early tutorial or boss change.
     const tin=!first && run.wave===1 && i===1 && index===plan.rush && !run.enemies.some(e=>e.type==='tin');
-    const type=tin?'tin':(!first && index>=plan.build && (run.wave>0||run.area>0) && i===Math.min(4,group-1) && group>=4)?'caster':(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
+    const type=tin?'tin':siege?'guard':(!first && index>=plan.build && (run.wave>0||run.area>0) && i===Math.min(4,group-1) && group>=4)?'caster':(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
     const elite=type!=='tin'&&type!=='caster'&&type!=='dash'&&!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
     const spread=(random(run)-.5)*(first?158:rush?300:312);
     const stagger=type==='dash'&&rush?[-35,12,64,30][(i+side)%4]:0;
     const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135)+(type==='caster'?34:0)+stagger;
-    const x=side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread;
-    const y=side===2?gate.y+edge:side===0?gate.y-edge:gate.y+spread;
-    spawn(run,type,x,y,elite,rush);run.spawned++;
+    const distance=siege&&!tin?298+(i%3)*24+run.area*4:edge;
+    const x=side===1?gate.x+distance:side===3?gate.x-distance:gate.x+spread;
+    const y=side===2?gate.y+distance:side===0?gate.y-distance:gate.y+spread;
+    spawn(run,type,x,y,elite,rush);
+    if(siege&&!tin){
+      const ram=run.enemies.at(-1);
+      ram.siege=true;ram.speed=116+run.area*2;
+      ram.hp=ram.max=Math.round(ram.max*1.37+22);
+    }
+    run.spawned++;
   }
   const gap=run.spawned===plan.rush ? plan.rest : run.spawned===plan.build ? 4.8
     : first ? plan.settle?6.1:4.65 : rush ? 3.8-Math.min(5,run.area)*.065+.30*random(run) : plan.pulse*(.89+random(run)*.22);
@@ -345,7 +374,7 @@ function updateWatch(run,dt){
     const lane=watchLane(e), post=fronts[lane];
     const radial=distance(e,gate), front=distance(post,gate);
     if(radial<=front+58&&radial>=95)
-      loads[lane]+=e.type==='boss'?3.4:e.midboss?2.7:e.type==='guard'?1.65:e.type==='dash'?.66:.91;
+      loads[lane]+=e.siege?2.25:e.type==='boss'?3.4:e.midboss?2.7:e.type==='guard'?1.65:e.type==='dash'?.66:.91;
   }
   const resilience=1+forgeRank(run,'friend')*.042+(fortGuardCount(run)+chestGuardCount(run))*.075;
   for(let i=0;i<4;i++){
@@ -445,10 +474,10 @@ function earnXp(run, fx, amount) {
     fx.rings.push({ x: run.player.x, y: run.player.y, radius: 83, life: .55, color: '#a1ffe1' });
   }
 }
-function nearest(run, origin, range, excluded, onlyTin=false) {
+function nearest(run, origin, range, excluded, onlyTin=false, targetFilter=null) {
   let selected = null;
   for (const enemy of run.enemies) {
-    if (excluded.has(enemy.id)||(onlyTin&&enemy.type!=='tin')) continue;
+    if (excluded.has(enemy.id)||(onlyTin&&enemy.type!=='tin')||(targetFilter&&!targetFilter(enemy))) continue;
     const gap = distance(origin, enemy);
     if (gap < range + enemy.radius * .55) {
       range = gap - enemy.radius * .55;
@@ -457,7 +486,8 @@ function nearest(run, origin, range, excluded, onlyTin=false) {
   }
   return selected;
 }
-const beamLife = {scratch:.23,fire:.27,lightning:.25,ice:.31,wind:.29,orbit:.28,barrier:.28,bolt:.26};
+const guardTarget=e=>e.type!=='caster';
+const beamLife = {'watch-bolt':.33,scratch:.23,fire:.27,lightning:.25,ice:.31,wind:.29,orbit:.28,barrier:.28,bolt:.26};
 function castPose(run,fx,origin,enemy,actor=null) {
   if(origin!==run.player&&!actor)return;
   const motion={at:run.elapsed,left:enemy.x<origin.x};
@@ -471,10 +501,10 @@ function strike(run,fx,origin,enemy,damage,color,style,actor=null) {
   fx.beams.push({x:origin.x,y:origin.y-9,tx:enemy.x,ty:enemy.y-4,life:duration,duration,color,style});
   hurt(run,fx,enemy,damage,color,true,style,Math.atan2(enemy.y-origin.y,enemy.x-origin.x));
 }
-function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star', actor=null) {
+function shoot(run, fx, origin, range, damage, color, count = 1, style = 'star', actor=null, targetFilter=null) {
   const targeted = new Set();
   for (let index = 0; index < count; index++) {
-    const enemy = (style==='scratch'&&nearest(run,origin,reach(range)+24,targeted,true)) || nearest(run, origin, reach(range), targeted);
+    const enemy = (style==='scratch'&&nearest(run,origin,reach(range)+24,targeted,true)) || nearest(run, origin, reach(range), targeted,false,targetFilter);
     if (!enemy) return;
     targeted.add(enemy.id);
     strike(run,fx,origin,enemy,damage,color,style,actor);
@@ -491,7 +521,39 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
   }
   // Advanced raid shields resist chip shots, not the auto burst or the quiz spell.
   const shell=enemy.rush && run.area>=2 && (enemy.elite||enemy.type==='boss') && charge && run.blessing<=0;
-  enemy.hp -= shell?Math.max(1,Math.floor(damage*(run.trial===null?.84-(run.area-2)*.044:.67-(run.area-2)*.073))):damage;
+  let applied=shell?Math.max(1,Math.floor(damage*(run.trial===null?.84-(run.area-2)*.044:.67-(run.area-2)*.073))):damage;
+  if(enemy.siege&&!magicRushActive(run)&&!['scratch','burst','ward','watch-bolt','leaf'].includes(style))applied*=.70;
+  if(enemy.type==='boss'){
+    const guard=enemy.bossBrace??0;
+    const near=distance(enemy,run.player)<195;
+    if(guard>0){
+      if(style==='scratch'&&near){
+        // Not an immune phase: a child who stays close can break the brace
+        // without needing to read a HUD or dodge on a timer.
+        enemy.bossBrace=Math.min(guard,Math.max(enemy.bossBraceMin??0,.17,guard-.45));
+        applied*=1.23;
+      } else applied*=(style==='burst'||magicRushActive(run))?.78:.46;
+    }else if((enemy.bossOpen??0)>0&&(style==='scratch'||magicRushActive(run)))applied*=1.22;
+    else if(!near&&!magicRushActive(run)&&style!=='burst')applied*=.77;
+    const marks=[.63,.29];
+    const mark=marks.findIndex((ratio,i)=>i>=(enemy.stage??0)&&enemy.hp>enemy.max*ratio&&enemy.hp-applied<=enemy.max*ratio);
+    if(mark>=0&&guard<=0){
+      applied=enemy.hp-enemy.max*marks[mark];
+      enemy.stage=mark+1;
+      enemy.bossBrace=mark===0?2.15:1.95;
+      enemy.bossBraceMin=mark===0?1.18:1.04;
+      enemy.cue=0;
+      delete enemy.aim;
+      fx.rings.push({x:enemy.x,y:enemy.y,radius:enemy.radius*2.1,life:.58,color:'#ffc581'});
+      fx.labels.push({x:enemy.x,y:enemy.y-55,text:'ボスが ふんばった！',life:1.08});
+    }else if(guard>0){
+      // Soft floor gives each attack change a chance to appear; duration is
+      // short and can be cut down with scratches.
+      const floor=enemy.max*(marks[Math.max(0,enemy.stage-1)]??.29)*.71;
+      applied=Math.min(applied,Math.max(0,enemy.hp-floor));
+    }
+  }
+  enemy.hp-=applied;
   enemy.hit = .19;
   const big=enemy.type==='boss'||style==='burst'||style==='lightning';
   const power=motionPower(run.level,finePower(run)*3,run.techs?.[style]??0,run.blessing>0);
@@ -625,7 +687,7 @@ function hitHero(run,fx,enemy) {
     fx.rings.push({x:run.player.x,y:run.player.y,radius:68,life:.40,color:'#a3fff0',style:'barrier'});
     return;
   }
-  const damage = enemy.projectile ? (enemy.type==='boss'?11:5) : enemy.type==='boss' ? 12 : enemy.midboss?10:enemy.elite ? 8 : 4;
+  const damage = enemy.projectile ? (enemy.type==='boss'?(inCastle(run.player)?4:6):5) : enemy.type==='boss' ? 12 : enemy.midboss?10:enemy.elite ? 8 : 4;
   run.heroHp=Math.max(0,run.heroHp-damage);
   fx.heroHit=.29;
   if (run.heroHp>0)return;
@@ -783,10 +845,47 @@ function collectGems(run,fx,dt) {
     fx.labels.push({x:gem.x,y:gem.y-28,text:'ジェム ＋1',life:1.18});
   }
 }
+function dropSqueeze(run,enemy) {
+  if(enemy.type==='mini')return;
+  if(enemy.type!=='boss'&&!enemy.midboss){
+    const before=run.squeezeKills??0;
+    run.squeezeKills=before+1;
+    if(!crossedSqueezeBudget(run,before))return;
+  }
+  const drops=run.squeezeDrops??=[];
+  const pickup={x:clamp(enemy.x,30,width-30),y:clamp(enemy.y,42,height-42),age:0,value:1};
+  if(drops.length<MAX_SQUEEZE_DROPS)drops.push(pickup);
+  else {
+    // No lost rewards if a long unattended fight fills the drawing budget.
+    const pile=nearestFloor(drops,pickup);
+    pile.value++;
+  }
+}
+function collectSqueezes(run,fx,dt) {
+  const drops=run.squeezeDrops??=[];
+  let count=0;
+  for(let i=drops.length-1;i>=0;i--){
+    const item=drops[i];
+    item.age=Math.min(SQUEEZE_DROP_LIFETIME,item.age+dt);
+    if(item.age<.24)continue;
+    const gap=distance(item,run.player);
+    if(gap>96)continue;
+    if(gap>=42)move(item,run.player.x,run.player.y,540,dt);
+    if(distance(item,run.player)>=42)continue;
+    count+=item.value;
+    drops.splice(i,1);
+    if(fx.coins.length<60)coinFlight(fx,item,run.player,'squeeze');
+  }
+  if(count){
+    run.squeezePickups=(run.squeezePickups??0)+count;
+    fx.labels.push({x:run.player.x,y:run.player.y-48,text:'スクイーズ ＋'+count,life:1.28});
+  }
+}
 function defeat(run, fx, enemy, color, charge = true) {
   run.enemies.splice(run.enemies.indexOf(enemy), 1);
   run.kills++;
   const jumbo = enemy.type === 'boss';
+  dropSqueeze(run,enemy);
   if(jumbo){fx.bossDefeatSerial=(fx.bossDefeatSerial??0)+1;battleMoment(fx,'boss-defeat',enemy.x,enemy.y-16);}
   else {fx.soundBeat.defeats++;battleMoment(fx,'enemy-defeat',enemy.x,enemy.y-10);}
   if(enemy.midboss){
@@ -817,27 +916,27 @@ function defeat(run, fx, enemy, color, charge = true) {
     for (const offset of [-17, 17]) spawn(run, 'mini', enemy.x + offset, enemy.y - 19);
   }
 }
-function doBossMove(run, enemy, dt) {
-  const pattern = worlds[run.area].pattern;
-  const threshold = enemy.stage === 0 ? .72 : .38;
-  if (enemy.stage < 2 && enemy.hp <= enemy.max * threshold && enemy.cue === 0) {
-    enemy.stage++;
-    enemy.cue = 1.3;
+function doBossMove(run,fx,enemy,dt) {
+  if(enemy.bossOpen>0)enemy.bossOpen=Math.max(0,enemy.bossOpen-dt);
+  if(!(enemy.bossBrace>0))return (enemy.bossOpen??0)>0?.86:1;
+  enemy.bossBraceMin=Math.max(0,(enemy.bossBraceMin??0)-dt);
+  enemy.bossBrace=Math.max(enemy.bossBraceMin,enemy.bossBrace-dt);
+  if(enemy.bossBrace>0)return .42;
+  enemy.bossOpen=2.8;
+  const pattern=worlds[run.area].pattern, side=watchLane(enemy);
+  const reinforce=pattern==='split'||pattern==='rally'||pattern==='final'&&enemy.stage===2;
+  if(reinforce){
+    const type=pattern==='split'?'mini':'dash';
+    const angles=pattern==='rally'?[-.58,.58]:[-.34,.34];
+    const a=(side-1)*Math.PI/2;
+    for(const turn of angles)spawn(run,type,
+      clamp(enemy.x+Math.cos(a+turn)*115,28,width-28),
+      clamp(enemy.y+Math.sin(a+turn)*115,42,height-42));
   }
-  if (enemy.cue === 0) return 1;
-  if (enemy.cue < 0) {
-    enemy.cue = Math.min(0, enemy.cue + dt);
-    return pattern === 'charge' || pattern === 'final' ? 1.22 : 1;
-  }
-  enemy.cue -= dt;
-  if (enemy.cue <= 0) {
-    const type = pattern === 'rally' ? 'dash' : 'mini';
-    if (pattern === 'split' || pattern === 'final' || pattern === 'rally') {
-      for (const offset of [-42, 42]) spawn(run, type, enemy.x + offset, enemy.y - 21);
-    }
-    enemy.cue = -1.3;
-  }
-  return .24;
+  enemy.rangedAt=Math.min(enemy.rangedAt??Infinity,run.waveTime+(pattern==='charge'?.35:.65));
+  fx.rings.push({x:enemy.x,y:enemy.y,radius:enemy.radius*2.4,life:.63,color:'#c6f6f6'});
+  if(pattern==='charge'||pattern==='final')enemy.bossMarch=1.45;
+  return 1;
 }
 export const RANGED_HALT=437;
 function rangedAttack(run,fx,enemy,dt) {
@@ -849,8 +948,14 @@ function rangedAttack(run,fx,enemy,dt) {
       const {x,y}=enemy.aim;
       const a=Math.atan2(y-enemy.y,x-enemy.x),span=boss?570:530;
       const radius=boss?19:11,speed=boss?163:190;
-      const startX=enemy.x+Math.cos(a)*enemy.radius*.52,startY=enemy.y+Math.sin(a)*enemy.radius*.52;
-      (fx.enemyShots??=[]).push({x:startX,y:startY,tx:startX+Math.cos(a)*span,ty:startY+Math.sin(a)*span,boss,radius,speed,life:.25+span/speed,wave:run.wave});
+      const family=worlds[run.area].pattern;
+      const fan=boss&&enemy.stage>0&&(family==='split'||family==='final');
+      for(const turn of fan?[0,-.36,.36]:[0]){
+        const dir=a+turn;
+        const startX=enemy.x+Math.cos(dir)*enemy.radius*.52,startY=enemy.y+Math.sin(dir)*enemy.radius*.52;
+        const pace=turn?speed*.83:speed;
+        (fx.enemyShots??=[]).push({x:startX,y:startY,tx:startX+Math.cos(dir)*span,ty:startY+Math.sin(dir)*span,boss,radius:turn?radius*.78:radius,side:!!turn,speed:pace,life:.25+span/pace,wave:run.wave});
+      }
       delete enemy.aim;
       enemy.rangedAt=run.waveTime+(boss?4.25:5.5)+(enemy.id%4)*.34;
     }
@@ -858,7 +963,7 @@ function rangedAttack(run,fx,enemy,dt) {
   }
   if(gap<(boss?540:530)&&run.waveTime>=(enemy.rangedAt??2)){
     const delay=boss?1.05:.76;
-    enemy.aim={x:run.player.x,y:run.player.y,left:delay,total:delay};
+    enemy.aim={x:run.player.x,y:run.player.y,left:delay,total:delay,fan:boss&&enemy.stage>0&&['split','final'].includes(worlds[run.area].pattern)};
     return true;
   }
   return false;
@@ -867,6 +972,12 @@ function updateEnemyShots(run,fx,dt){
   fx.enemyShots=(fx.enemyShots??[]).filter(shot=>{
     if(shot.wave!==run.wave || (shot.life-=dt)<=0)return false;
     move(shot,shot.tx,shot.ty,shot.speed,dt);
+    if(shot.side && inCastle(shot)&&inCastle(run.player) && distance(shot,run.player)>shot.radius+19){
+      // The refill circle absorbs wide side shots. Center-line shots still hit
+      // softly, so a player can hold near the wall without precision dodges.
+      fx.rings.push({x:shot.x,y:shot.y,radius:25,life:.22,color:'#ffddb3'});
+      return false;
+    }
     if(distance(shot,run.player)<=shot.radius+19){
       if(!run.heroSafe)hitHero(run,fx,{type:shot.boss?'boss':'caster',projectile:true});
       fx.rings.push({x:shot.x,y:shot.y,radius:shot.boss?48:29,life:.27,color:shot.boss?'#ff9ad4':'#bbacff'});
@@ -920,6 +1031,12 @@ export function tick(run, fx, dt) {
     const companion=SHOP_SOLDIERS[shopRoleId(run,'companion')];
     const defender=SHOP_SOLDIERS[shopRoleId(run,'defender')];
     const allyScaling=guardDamageBonus(run), allyReach=guardRangeBonus(run);
+    // Sentries start as blockers, not ranged DPS. Range upgrades let each
+    // unbroken post return fire down its own lane.
+    for(const post of posts){
+      const sniper=sentryCounterTarget(run,post);
+      if(sniper)strike(run,fx,post,sniper,2.45+allyScaling*.67,'#8cf2d9','watch-bolt','watch-'+post.side);
+    }
     const defenderScaling=run.wave+Math.floor(run.level/5);
     for (let i=0;i<escortCount(run);i++){
       const hired=i===0?companion:null;
@@ -929,10 +1046,10 @@ export function tick(run, fx, dt) {
     for (let i=0;i<chestGuardCount(run);i++){
       const hired=i===0?defender:null;
       shoot(run,fx,lootGuardSpot(i,run),(hired?.range??153)+allyReach,((hired?.damage??3.5)+defenderScaling+allyScaling)*.55,
-        hired?.color??'#fbc57f',hired?.targets??1,'ward','defender-'+i);
+        hired?.color??'#fbc57f',hired?.targets??1,'ward','defender-'+i,guardTarget);
     }
     for (let i = 0; i < fortGuardCount(run); i++) shoot(run, fx, friendSpot(i, true,run), 141+allyReach,
-      1.5 + Math.floor(run.level / 6)*.5+allyScaling*.58, '#ffdf88', 1, 'leaf');
+      1.5 + Math.floor(run.level / 6)*.5+allyScaling*.58, '#ffdf88', 1, 'leaf',null,guardTarget);
     if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
     run.allyAt=run.waveTime+(teamTrial?.68:.92);
     }
@@ -940,7 +1057,9 @@ export function tick(run, fx, dt) {
   }
   depositCoins(run, fx);
   for (const enemy of [...run.enemies]) {
-    const pace = (enemy.type === 'boss' ? doBossMove(run, enemy, dt) : 1) * (enemy.slow>0 ? (enemy.type==='boss'?.80:.55) : 1);
+    const patternPace=enemy.type==='boss'?doBossMove(run,fx,enemy,dt):1;
+    if(enemy.bossMarch>0)enemy.bossMarch=Math.max(0,enemy.bossMarch-dt);
+    const pace=patternPace*(enemy.bossMarch>0?1.38:1)*(enemy.slow>0?(enemy.type==='boss'?.80:.55):1);
     if(enemy.slow>0)enemy.slow=Math.max(0,enemy.slow-dt);
     enemy.hit = Math.max(0, enemy.hit - dt);
     if(enemy.wardFlash>0)enemy.wardFlash=Math.max(0,enemy.wardFlash-dt);
@@ -948,7 +1067,7 @@ export function tick(run, fx, dt) {
     const arrival = 96 + (enemy.id % 4) * 11;
     const caster=enemy.type==='caster';
     const ranged=caster||enemy.type==='boss';
-    const aiming=ranged&&rangedAttack(run,fx,enemy,dt);
+    const aiming=ranged&&!(enemy.bossBrace>0)&&rangedAttack(run,fx,enemy,dt);
     const front=posts[watchLane(enemy)];
     const gap=distance(enemy,gate),postRadius=WATCH_DISTANCE-WATCH_RETREAT*front.pressure;
     // Holding slows the incoming group, it does not kill anything automatically.
@@ -959,10 +1078,12 @@ export function tick(run, fx, dt) {
     if(gap>stop)move(enemy,gate.x+Math.cos(angle)*stop,gate.y+Math.sin(angle)*stop,enemy.speed*pace*stride,dt);
     if (!inCastle(run.player) && !run.heroSafe && distance(enemy,run.player) <= enemy.radius + 24) hitHero(run,fx,enemy);
     if (distance(enemy, gate) <= arrival + .8 && enemy.attackAt <= run.waveTime) {
-      if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + .58 + (enemy.id % 6) * .15; continue; }
+      if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + (enemy.siege?.22:.58 + (enemy.id % 6) * .15); continue; }
       enemy.attackAt = run.waveTime + 1.9;
       const damage = TYPES[enemy.type].damage + (enemy.elite ? (run.trial===null&&run.area>=3?2:3) : 0) + Math.floor((run.area + run.wave) / (run.trial===null?5:4)) - Number(isOpening(run, enemy.id - 1));
-      const applied=Math.max(1, damage - Math.ceil(run.castle*.67) - Math.floor(fortRank(run.deposited) / 2));
+      const shield=forgeRank(run,'castle');
+      const siegeDamage=enemy.siege?Math.max(0,(run.area>=4?7:10+Math.round(run.area*.55))-shield*2):0;
+      const applied=Math.max(1,damage+siegeDamage-Math.ceil(run.castle*.67)-Math.floor(fortRank(run.deposited)/2)-(enemy.siege?Math.floor(shield/2)+Number(run.area>=4):0));
       run.hp = Math.max(0, run.hp - applied);
       fx.impact = .27;
       fx.castleHitSerial = (fx.castleHitSerial ?? 0) + 1;
@@ -999,6 +1120,7 @@ export function tick(run, fx, dt) {
   }
   collectBeads(run,fx,dt);
   collectGems(run,fx,dt);
+  collectSqueezes(run,fx,dt);
   depositCoins(run, fx);
   fx.coins = fx.coins.filter(effect => (effect.life -= dt) > 0);
   fx.taps = fx.taps.filter(effect => (effect.life -= dt) > 0);
@@ -1014,8 +1136,10 @@ export function tick(run, fx, dt) {
   if (run.spawned >= tally(run) && !run.enemies.length && inCastle(run.player) && !run.cargo && run.elapsed >= run.depositAt &&
       !run.drops.some(c=>c.magnet) && !run.beads.some(b=>b.magnet)) {
     const coins=run.drops.reduce((n,c)=>n+c.value,0),gems=run.gemDrops.length,xp=run.beads.reduce((n,b)=>n+b.value,0);
-    run.clearSweep={wave:run.wave,coins,gems,xp};
-    run.drops=[];run.gemDrops=[];run.beads=[];
+    const squeezes=(run.squeezeDrops??[]).reduce((n,item)=>n+item.value,0);
+    run.clearSweep={wave:run.wave,coins,gems,xp,...(squeezes?{squeezes}:{})};
+    run.drops=[];run.gemDrops=[];run.beads=[];run.squeezeDrops=[];
+    run.squeezePickups=(run.squeezePickups??0)+squeezes;
     run.coins=Math.min(1000000,run.coins+coins+5);
     run.gemPickups=(run.gemPickups??0)+gems;
     if(xp)earnXp(run,fx,xp);

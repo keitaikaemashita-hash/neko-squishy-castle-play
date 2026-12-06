@@ -1,4 +1,4 @@
-import { materials, USES } from './treasure.js?v=32';
+import { materials, USES } from './treasure.js?v=33';
 import { toyOutline, decorateToy, crownToy } from './toy-shapes.js?v=30';
 
 const tau = 2*Math.PI;

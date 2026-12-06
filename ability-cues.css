@@ -1,0 +1,57 @@
+/* The extra treatment belongs to the buttons, never to the full battle view. */
+#battle .battle-left .burst{
+  --ability-hot:#ffd765;--ability-edge:#f17828;--ability-deep:#972638;
+  isolation:isolate;overflow:visible;
+}
+#battle .battle-left #study{--ability-hot:#aef8ff;--ability-edge:#8c61ef;--ability-deep:#542b97}
+#battle .battle-left .ability-mark{display:none;position:absolute;pointer-events:none;inset:0;z-index:1}
+#battle .battle-left .burst :first-child{position:relative;z-index:1}
+#battle .battle-left .burst.ready{
+  border:3px solid #fff3b1;color:#fff;
+  box-shadow:0 0 0 3px var(--ability-edge),0 0 11px 4px var(--ability-hot),inset 0 0 12px var(--ability-hot);
+}
+#battle .battle-left #study.ready{border-color:#e5feff;background:linear-gradient(160deg,#8748db,#5434a0);box-shadow:0 0 0 3px #9a7beb,0 0 13px 4px #a6f4fa,inset 0 0 10px #c4aaff}
+#battle .battle-left #burst.ready{animation:none;background:linear-gradient(160deg,#ee762b,#a72e44);box-shadow:0 0 0 3px #e77930,0 0 13px 4px #ffd765,inset 0 0 13px #ffbe6b}
+#battle .battle-left .burst:is(.ready,.rush-active,[data-beat]) .ability-mark{display:block}
+#battle .battle-left .burst.ready .ability-mark::before,
+#battle .battle-left .burst.ready .ability-mark::after{
+  content:'✦';position:absolute;top:-12px;right:-8px;color:var(--ability-hot);font:900 19px/1 system-ui;
+  text-shadow:0 0 4px var(--ability-deep);animation:ability-glint 1.45s ease-in-out infinite alternate;
+}
+#battle .battle-left .burst.ready .ability-mark::after{top:auto;right:auto;left:-6px;bottom:-9px;font-size:14px;animation-delay:-.48s}
+#battle .battle-left #study.rush-active{
+  opacity:1;border:3px solid #aef8ff;background:linear-gradient(150deg,#484c9a,#3a367b);
+  box-shadow:0 0 0 2px #8e85ec,0 0 14px #9bffff,inset 0 0 12px #6d8bee;
+}
+#battle .battle-left #study.rush-active>span:first-child{color:#ecfeff;text-shadow:0 0 10px #de9bff;animation:ability-glint .85s ease-in-out infinite alternate}
+#battle .battle-left #study.rush-active progress{accent-color:#91f2ff}
+#battle .battle-left .burst[data-beat]::after{
+  content:'';position:absolute;pointer-events:none;z-index:-1;inset:-2px;
+  border:4px solid var(--ability-hot);border-radius:16px;opacity:0;
+  animation:ability-ring .67s ease-out;
+}
+#battle .battle-left .burst[data-beat]>span:first-child{animation:ability-punch .55s cubic-bezier(.22,.56,.39,1.22)}
+#battle .battle-left #study[data-beat="rush-end"]{border-style:dashed;border-color:#b5a6d9;background:#4a4761;color:#d8ccf8;box-shadow:0 0 0 3px #81739755}
+#battle .battle-left #study[data-beat="rush-end"]::after{border-color:#cbbbe7;animation:ability-fizzle .70s ease-out}
+#battle .battle-left #study[data-beat="rush-end"] .ability-mark::before{
+  content:'−';position:absolute;top:0;right:3px;font:900 21px/1 system-ui;color:#eee4ff;
+  animation:ability-fizzle .9s ease-out forwards;
+}
+#battle .battle-left #burst[data-beat="burst-fire"]{
+  opacity:1;border-color:#fff0a7;box-shadow:0 0 0 4px #ff9b50,0 0 17px #ffc15b;
+  animation:ability-fire .7s ease-out forwards;
+}
+#battle .battle-left #burst[data-beat="burst-fire"] .ability-mark::before{
+  content:'✶';position:absolute;top:-12px;right:-13px;font:900 27px/1 system-ui;color:#fff4ba;
+  text-shadow:0 0 5px #f18336;animation:ability-glint .55s ease-out reverse;
+}
+@keyframes ability-glint{from{scale:.83;opacity:.73}to{scale:1.17;opacity:1}}
+@keyframes ability-punch{0%{scale:.78}40%{scale:1.48;rotate:-8deg}75%{scale:.91}100%{scale:1}}
+@keyframes ability-ring{0%{scale:.92;opacity:.93}100%{scale:1.43;opacity:0}}
+@keyframes ability-fizzle{0%{scale:1.25;opacity:1}80%,100%{scale:.70;opacity:0}}
+@keyframes ability-fire{0%{background:#fff49e}24%{background:#e3622d}100%{background:#693451}}
+#battle.soft-motion .battle-left .burst,
+#battle.soft-motion .battle-left .burst::after,
+#battle.soft-motion .battle-left .burst .ability-mark::before,
+#battle.soft-motion .battle-left .burst .ability-mark::after,
+#battle.soft-motion .battle-left .burst>span:first-child{animation:none!important}

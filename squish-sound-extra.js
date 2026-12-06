@@ -154,20 +154,31 @@ function rewardSound(s, material, phase, motion) {
 }
 // Repeated quick pops have a short percussive body, and tuned rather than
 // competing after-rings. Keep the long theatrical break for single-toy mode.
-function streakSound({tone,hiss,rng},figure,step) {
+function streakSound({tone,hiss,rng},figure,step,combo) {
   const rank=figure.rarity==='super'?2:figure.rarity==='rare'?1:0;
+  const hard=figure.kind==='wax'||figure.kind==='hard';
+  const soft=figure.kind==='fur'||figure.kind==='foam';
   const [body,crack]={
     mochi:[148,1490],jelly:[198,1860],wax:[174,2840],hard:[226,3200],fur:[114,1640],foam:[104,1150],
   }[figure.kind]??[146,1560];
-  const pitch=.9+rng()*.2;
-  tone(0,body*1.3*pitch,body*.47,.097,.27,'triangle',.005);
-  tone(.005,body*1.88,body*.73,.108,.14,'sine',.006);
-  hiss(0,crack*1.14,crack*.53,.055,.29,1.18);
-  hiss(.023,crack*.72,crack*.41,.067,.13,1.52);
-  const chime=[523.25,659.25,783.99,1046.5,783.99,659.25][step%6];
-  tone(.045,chime,chime,.153,.080+rank*.016,'sine',.014);
-  if(rank)tone(.096,chime*2,chime*2,.215,.048+rank*.007,'sine',.02);
-  if(rank===2)tone(.15,chime*2.5,chime*2.5,.22,.043,'sine',.035);
+  const pitch=[.94,1.06,.98,1.085][step%4]*(.985+rng()*.03);
+  // A round, short kick anchors each tap. Leave room in the mix for a
+  // crack at a different pitch, not more gain as the combo grows.
+  tone(0,body*1.46*pitch,body*.42,.095,.285,'triangle',.004);
+  tone(.006,body*(hard?1.92:1.44)*pitch,body*(hard?.69:.81),.10,.15,'sine',.006,body*1.75);
+  hiss(0,crack*(hard?1.3:1.06)*pitch,crack*(soft?.38:.62),hard?.042:.077,hard?.31:.25,hard?1.72:.84);
+  if(hard){
+    hiss(.026,crack*.82,crack*1.13,.045,.16,2.26);
+    hiss(.054,crack*.62,crack*.42,.043,.095,1.43);
+  }else if(soft)hiss(.039,crack*.58,crack*.31,.092,.17,.69,'lowpass');
+  else tone(.038,body*.93,body*1.46,.083,.108,'sine',.017,body*1.66);
+  // Quick taps climb the same pentatonic steps; the fourth/fifth notes
+  // sit softly behind new transients, never as competing full chords.
+  const ix=Math.min(5,Math.max(0,combo-1));
+  const chime=[523.25,587.33,659.25,783.99,880,1046.5][ix];
+  tone(.047,chime,chime,.14,.070+rank*.013,'sine',.014);
+  if(rank)tone(.086,chime*2,chime*2,.175,.042+rank*.008,'sine',.023);
+  if(rank===2||combo>=5)tone(.122,chime*(rank===2?2.5:1.5),chime*(rank===2?2.5:1.5),.165,.037,'sine',.035);
 }
 
 function breakSound({tone,hiss,rng},figure,wear) {
@@ -331,7 +342,7 @@ export function toyChestSound(audio,event,{rarity='normal',step=0,output}={}){
 }
 
 // True means a cue was played or rate-limited. False means keep the legacy sound.
-export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture, serial, output}={}) {
+export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture, serial, output, combo=1}={}) {
   if(!figure)return false;
   const keepsake=figure.forever===true;
   const phaseKey=phase==='hold'?'pulse':phase;
@@ -340,14 +351,14 @@ export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture
   const direction=classifySquishGesture(gesture);
   if(phaseKey==='swipe'&&direction.kind==='locked')return true;
   const cfg=audioState(audio),now=audio.currentTime;
-  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.34,streak:.061,tension:.17,glitter:.22,settle:.23}[phaseKey];
+  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.34,streak:.065,tension:.17,glitter:.22,settle:.23}[phaseKey];
   if(cfg.active>=7 || now-(cfg.last[phaseKey]??-10)<interval)return true;
   cfg.last[phaseKey]=now;
   const strength=clamp(Number(power)||.55,.24,phaseKey==='break'||phaseKey==='streak'?1.22:1);
   const count=Number.isFinite(serial)?serial:++cfg.serial;
   const seed=14121+(figure.id??0)*311+count*1619;
   const s=synth(audio,cfg,output??audio.destination,strength,seed);
-  if(phaseKey==='streak')streakSound(s,figure,Math.abs(count));
+  if(phaseKey==='streak')streakSound(s,figure,Math.abs(count),Math.round(clamp(Number(combo)||1,1,12)));
   else if(phaseKey==='break')breakSound(s,figure,wear);
   else if(keepsake)rewardSound(s,figure.kind,phaseKey,direction);
   else gachaTouch(s,figure,phaseKey,direction,wear);

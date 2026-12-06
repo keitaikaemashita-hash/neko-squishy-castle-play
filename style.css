@@ -717,3 +717,7 @@ background:radial-gradient(circle at 40% 28%,#fffbdf,#f2d3ef 76%);box-shadow:0 3
 .otomo-readout{min-height:34px;display:grid;align-content:center;padding:3px 7px;color:#ffecbc;font-size:11px;line-height:1.2}
 .otomo-readout small{color:#fce7e4;font-size:10px}
 .otomo-rush{position:absolute;z-index:3;left:10px;top:clamp(74px,13vw,115px);border:1px solid #ffe595;color:#fff4bd;background:#5a3465ed;padding:5px 8px;border-radius:9px;font-weight:900;font-size:clamp(10px,2vw,16px);pointer-events:none}
+.batch-sets{display:grid;gap:11px}
+.batch-set{min-width:0}
+.batch-set h3{margin:2px 0 5px;padding:3px 8px;border-left:4px solid #c685bd;color:#653b59;font-size:clamp(13px,2vw,17px);background:#f6e4f0;border-radius:5px}
+.batch-result>.row-actions{margin-block:2px}

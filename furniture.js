@@ -1,3 +1,4 @@
+import { WRITING_FURNITURE } from './writing-rewards.js?v=33';
 // Each pair shares geometry but has its own finish, illustration and place in the catalogue.
 const groups=[
  ['bed','room',[['berry-bed','いちごベッド','#e6809e','🍓',14],['moon-bed','おつきさまベッド','#a591de','☽',19]]],
@@ -18,12 +19,28 @@ const groups=[
  ['stool','room',[['pistachio-stool','ピスタチオの いす','#acd187','✿',12]]],
  ['birdbath','garden',[['mint-birdbath','ことりの みずば','#a9d9c7','✿',17]]],
 ];
-export const FURNITURE=Object.freeze(groups.flatMap(([shape,zone,rows])=>rows.map(([id,name,color,icon,price])=>Object.freeze({
+const catalogue=groups.flatMap(([shape,zone,rows])=>rows.map(([id,name,color,icon,price])=>Object.freeze({
  id,name,color,icon,price,shape,zone,category:'furniture',currency:'coins',
  description:zone==='room'?'おへやに かざれるよ。':'おにわに おけるよ。',
-}))));
+})));
+const giftRows=[
+  ['puni-cushion','もちねこクッション','#df92aa','room','rug'],
+  ['berry-clock','いちごの かべどけい','#e78398','room','clock'],
+  ['honey-lamp','はちみつの あかり','#edb55a','room','lamp'],
+  ['soda-fountain','ソーダの ふんすい','#8dd2db','garden','pond'],
+  ['violet-seat','すみれの おはないす','#ad91ca','room','stool'],
+  ['peach-lounge','ももの ふかふかソファ','#e99ca5','room','sofa'],
+  ['cloud-swing','くもの ブランコ','#adc6e4','garden','swing'],
+  ['moon-library','おつきさまの えほんだな','#9d89c8','room','shelf'],
+  ['rainbow-tree','にじいろの ほしのき','#a6be8e','garden','tree'],
+];
+export const KUKU_FURNITURE=Object.freeze(giftRows.map(([key,name,color,zone,shape],i)=>Object.freeze({
+ id:'kuku-'+key,name,color,icon:'✦',zone,shape,category:'furniture',currency:'coins',price:null,
+ rewardOnly:true,table:i+1,description:(i+1)+'のだんを クリアした ごほうび',
+})));
+export const FURNITURE=Object.freeze([...catalogue,...KUKU_FURNITURE,...WRITING_FURNITURE]);
 export const furnitureById=new Map(FURNITURE.map(item=>[item.id,item]));
 export function furniturePicture(item){
- const source=new URL('./assets/home/furniture/'+item.id+'.webp',import.meta.url).href;
+ const source=new URL('./assets/home/furniture/'+item.id+(item.rewardOnly?'.svg':'.webp'),import.meta.url).href;
  return `<img class="furniture-sprite" alt="" aria-hidden="true" decoding="async" src="${source}">`;
 }

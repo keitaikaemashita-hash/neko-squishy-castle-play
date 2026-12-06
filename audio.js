@@ -1,8 +1,14 @@
 // Game cues are synthesized independently of the unmodified, credited BGM.
 import { emptyCombatBeat, hasCombatBeat, mergeCombatBeat, planCombatAudio } from './combat-mix.js?v=30';
-const TRACKS = { title: './assets/audio/title.m4a', battle: './assets/audio/battle.m4a' };
+const STAGES = Object.freeze(['battle','honey','soda','violet','peach','moon']);
+export const battleTrack = (area,boss=false) => boss?'boss':STAGES[area]??STAGES[0];
+const TRACKS = Object.freeze(Object.fromEntries(['title',...STAGES,'boss'].map(key=>[key,'./assets/audio/'+key+'.m4a'])));
+const MUSIC_GAIN = Object.freeze({title:.20,battle:.18,honey:.18,soda:.17,violet:.18,peach:.19,moon:.17,boss:.20});
 const UI_CUES = {
-  'burst-ready': [[936,1550,0,.075,.108,'triangle'],[1980,1980,.031,.29,.084,'sine'],[2950,2730,.045,.18,.035,'sine']],
+  'burst-ready': [[936,1600,0,.095,.155,'triangle'],[1980,1830,.02,.22,.122,'sine'],[1175,1970,.105,.10,.117,'triangle'],[2637,2450,.129,.23,.069,'sine']],
+  'rush-ready': [[659,659,0,.18,.133,'triangle'],[988,988,.102,.20,.146,'triangle'],[1568,1568,.211,.29,.145,'sine'],[2349,2349,.246,.21,.063,'sine']],
+  'rush-end': [[494,349,0,.16,.143,'triangle'],[330,226,.11,.20,.126,'triangle'],[196,143,.223,.223,.122,'sine']],
+  'burst-fire': [[165,55,0,.285,.225,'triangle'],[85,42,.014,.33,.190,'sine'],[440,183,.022,.13,.142,'triangle'],[880,515,.078,.19,.095,'sine'],[1174,886,.174,.20,.081,'triangle']],
   step: [[510,690,0,.10,.050,'sine']],
   'unbox-normal': [[628,794,0,.12,.06,'sine']],
   'unbox-rare': [[700,992,0,.15,.07,'triangle'],[1047,1320,.055,.17,.06,'sine']],
@@ -56,6 +62,7 @@ const BATTLE = {
 };
 // [band center at onset, center at tail, delay, duration, level, Q]
 const TEXTURES = {
+  'burst-fire': [[2750,312,.004,.177,.20,.68],[1000,193,.042,.264,.142,.76]],
   hit: [[1580,540,0,.075,.085,.74]],
   claw: [[2490,690,0,.081,.151,1.4],[1880,410,.033,.061,.073,1.1]],
   flame: [[470,780,0,.22,.129,.59],[2390,950,.028,.045,.093,1.3],[971,527,.087,.092,.077,.61]],
@@ -79,7 +86,9 @@ const TEXTURES = {
   'boss-defeat': [[440,200,0,.252,.155,.69],[1550,762,.054,.176,.112,.85],[3860,1900,.17,.17,.056,1.8]],
   burst: [[389,1452,0,.227,.170,.65],[1720,2720,.094,.207,.097,1.4]],
 };
+const abilityPriority=new Set(['rush-ready','rush-end','burst-ready','burst-fire']);
 const accents={
+  'rush-ready':[.49,.55], 'rush-end':[.45,.56], 'burst-ready':[.37,.58], 'burst-fire':[.57,.47],
   'boss-warn':[.75,.55], 'boss-arrive':[.43,.50], 'boss-defeat':[.65,.52],
   burst:[.28,.70], clear:[.48,.60], 'level-beads':[.32,.76], 'gem-get':[.31,.77],
 };
@@ -137,7 +146,9 @@ export function renderEffectCue(ac,output,key,amp=1,pass=0,offset=0){
 }
 export function audioMixer(settings) {
   let context, fx, music, track = null, active = null, loading = null, intent = 0;
-  const buffers = new Map(), last = new Map(), serial = new Map();
+  // Avoid retaining every decoded (far larger than the M4A) song on iPad.
+  const buffers = new Map(), musicOffsets=new Map(), retryAt=new Map(), last = new Map(), serial = new Map();
+  const justWarmed=new Set();
   let foregroundUntil=0, priorityUntil=0, busyAt=-100;
   let beat=emptyCombatBeat(), since=0, lastBeat=-100, mixSerial=0;
   function clearCombat(){beat=emptyCombatBeat();since=0;}
@@ -160,21 +171,38 @@ export function audioMixer(settings) {
   };
   const halt = (fade = .12) => {
     if (!active) return;
-    const { source, volume } = active;
+    const { source, volume, key, started, offset } = active;
     active = null;
     const now = context.currentTime;
+    if(source.buffer?.duration)musicOffsets.set(key,(Math.max(0,now-started)+offset)%source.buffer.duration);
     volume.gain.cancelScheduledValues(now);
     volume.gain.setTargetAtTime(0, now, Math.max(.003,fade/4));
     try { source.stop(now + fade + .05); } catch {}
   };
   const data = key => {
-    if (!buffers.has(key)) {
+    if (buffers.has(key)) {
+      const pending=buffers.get(key);
+      buffers.delete(key);
+      buffers.set(key,pending);
+      return pending;
+    }
+    if ((retryAt.get(key)??0)>Date.now())return Promise.reject(Error('Music retry deferred'));
+    {
       const pending = fetch(new URL(TRACKS[key], import.meta.url)).then(r => {
         if (!r.ok) throw Error('Music unavailable');
         return r.arrayBuffer();
       }).then(raw => context.decodeAudioData(raw));
       buffers.set(key,pending);
-      pending.catch(() => { if(buffers.get(key)===pending) buffers.delete(key); });
+      if(buffers.size>3){
+        for(const old of buffers.keys()){
+          if(buffers.size<=3)break;
+          if(old!==key&&old!==track&&old!==active?.key&&old!=='boss')buffers.delete(old);
+        }
+      }
+      pending.catch(() => {
+        if(buffers.get(key)===pending)buffers.delete(key);
+        retryAt.set(key,Date.now()+4000);
+      });
     }
     return buffers.get(key);
   };
@@ -183,20 +211,25 @@ export function audioMixer(settings) {
     fx.gain.setTargetAtTime(settings().sound ? .77 : 0, context.currentTime, .012);
     const key = settings().bgm && !document.hidden && context.state==='running' ? track : null;
     if (!key) { intent++; loading=null; halt(.05); return; }
-    if (active?.key===key || loading?.key===key) return;
+    if (active?.key===key) {
+      if(loading){intent++;loading=null;}
+      return;
+    }
+    if(loading?.key===key||(retryAt.get(key)??0)>Date.now()) return;
     const id=++intent;
     loading={key,id};
-    halt();
     void data(key).then(buffer => {
       if (intent!==id || document.hidden || !settings().bgm || track!==key || context.state!=='running') return;
+      halt(.19);
       const source=context.createBufferSource(), volume=context.createGain();
       source.buffer=buffer;source.loop=true;
       source.connect(volume).connect(music);
       source.onended=()=>{source.disconnect();volume.disconnect();};
       const now=context.currentTime;
       volume.gain.setValueAtTime(0,now);
-      volume.gain.linearRampToValueAtTime(key==='battle'?.18:.20,now+.26);
-      source.start(now);active={key,source,volume};
+      volume.gain.linearRampToValueAtTime(MUSIC_GAIN[key],now+.24);
+      const offset=(musicOffsets.get(key)??0)%buffer.duration;
+      source.start(now,offset);active={key,source,volume,started:now,offset};
     }).catch(()=>{}).finally(()=>{if(loading?.id===id)loading=null;});
   }
   function unlock() {
@@ -215,13 +248,31 @@ export function audioMixer(settings) {
     } catch {}
     return context;
   }
-  function play(which) {track=which;update();}
+  function play(which) {
+    if(!Object.hasOwn(TRACKS,which))return;
+    if(track!==which&&which==='boss')musicOffsets.delete('boss');
+    track=which;update();
+  }
+  function warmBattle(area) {
+    if(context?.state!=='running'||!settings().bgm||document.hidden)return;
+    const key=battleTrack(area);
+    for(const name of [key,'boss']) {
+      if(buffers.has(name)||justWarmed.has(name)||(retryAt.get(name)??0)>Date.now())continue;
+      justWarmed.add(name);
+      data(name).catch(()=>{}).finally(()=>justWarmed.delete(name));
+    }
+  }
+  function playBattle(area,boss=false) {
+    play(battleTrack(area,boss));
+    warmBattle(area);
+  }
   function notes(rows, amp = 1) {
     if (!settings().sound || context?.state!=='running' || document.hidden) return;
     playRows(context,fx,rows,amp);
   }
   function cue(key, scale=1, wait=.08) {
-    if(!settings().sound || context?.state!=='running'||document.hidden)return;
+    if(!settings().sound)return true;
+    if(context?.state!=='running'||document.hidden)return false;
     const now=context.currentTime;
     if(now-(last.get(key)??-100)<wait)return;
     const accent=accents[key], isBusy=busy.has(key);
@@ -236,10 +287,11 @@ export function audioMixer(settings) {
     if(accent){
       const [duration,duck]=accent;
       foregroundUntil=Math.max(foregroundUntil,now+duration);
-      if(key==='boss-warn'||key==='boss-arrive'||key==='boss-defeat')priorityUntil=now+(key==='boss-warn'?.38:.23);
+      if(abilityPriority.has(key)||key==='boss-warn'||key==='boss-arrive'||key==='boss-defeat')priorityUntil=Math.max(priorityUntil,now+(key==='boss-warn'?.38:abilityPriority.has(key)?.36:.23));
       musicDip(now,duck,foregroundUntil-now);
     }
+    return true;
   }
   const chirp=(tones,gain=.047)=>notes(tones.map((note,i)=>[note,note,i*.065,.145,gain,'sine']));
-  return { unlock,play,update,chirp,cue,combat,clearCombat,effectsOutput:()=>fx,stop:()=>{ intent++;loading=null;halt(.04); } };
+  return { unlock,play,playBattle,warmBattle,update,chirp,cue,combat,clearCombat,effectsOutput:()=>fx,stop:()=>{ intent++;loading=null;halt(.04); } };
 }

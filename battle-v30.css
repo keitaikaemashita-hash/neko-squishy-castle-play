@@ -67,3 +67,9 @@ dialog[data-mode=quiz] .quiz-choice-difficulty{color:#624666;background:#faefee;
 #battle .battle-left #burst{pointer-events:auto}
 #battle #chain{left:clamp(69px,10vw,130px);top:auto;bottom:61px}
 #battle #otomo-rush{left:clamp(73px,13vw,140px);top:55px}
+
+/* Also match the local castle bar's warning colors in the top HUD. */
+#battle #hp[data-health=half]::-webkit-meter-optimum-value{background:#ffc667}
+#battle #hp[data-health=danger]::-webkit-meter-optimum-value{background:#e45e73}
+#battle #hp[data-health=half]::-moz-meter-bar{background:#ffc667}
+#battle #hp[data-health=danger]::-moz-meter-bar{background:#e45e73}

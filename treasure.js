@@ -1,5 +1,5 @@
-import { inCastle } from './engine.js?v=32';
-import { worlds } from './worlds.js?v=30';
+import { inCastle } from './engine.js?v=33';
+import { worlds } from './worlds.js?v=33';
 import { gachaDesigns, rewardDesign } from './toy-designs.js?v=30';
 
 export const materials = {
@@ -35,16 +35,12 @@ const colors=[
 const families = ['ぷるぷる','かけっこ','よろい','ふたご','ちび','おおボス'];
 const classes = ['mochi','jelly','hard','wax','fur','foam'];
 export const rarities = Object.freeze({
-  normal:Object.freeze({key:'normal',label:'ノーマル',uses:10,unlock:0,color:'#a67662'}),
-  rare:Object.freeze({key:'rare',label:'レア',uses:20,unlock:2,color:'#437da5'}),
-  super:Object.freeze({key:'super',label:'スーパーレア',uses:30,unlock:2,color:'#9755a4'}),
+  normal:Object.freeze({key:'normal',label:'ノーマル',uses:10,color:'#a67662'}),
+  rare:Object.freeze({key:'rare',label:'レア',uses:20,color:'#437da5'}),
+  super:Object.freeze({key:'super',label:'スーパーレア',uses:30,color:'#9755a4'}),
 });
 const tiers=Object.values(rarities);
-const allOdds = [
-  {normal:100,rare:0,super:0},
-  {normal:75,rare:25,super:0},
-  {normal:65,rare:27,super:8},
-];
+export const GACHA_ODDS = Object.freeze({normal:75,rare:20,super:5});
 export const specimens = worlds.flatMap((world, area) => classes.map((kind, shape) => ({
   id: area * 6 + shape,baseId:area * 6 + shape,area,shape,kind,family:families[shape],name:labels[area][shape],
   tint:colors[area][shape],design:gachaDesigns[area][shape],place:world.name,rarity:'normal',uses:rarities.normal.uses,
@@ -65,68 +61,53 @@ export function keepsake(toy) {
     name:toy.name,design,tint:namedTints[design.split('/')[1]]??rewardTints[(f+toy.area)%6], family:'クリアの たからもの', forever:true };
 }
 export const TREASURE_COST = 20;
-export const SPARE_CAP = 3;
+export const PAID_BATCH_COUNT = 30;
+export const PAID_BATCH_COST = 200;
+export const SPARE_CAP = 20;
 export const USES = rarities.normal.uses;
-export const treasureState = () => ({ coins:0,opened:0,broken:0,items:{} });
+export const BREAKS_PER_TICKET = 10;
+export const treasureState = () => ({ coins:0,opened:0,broken:0,breakTicketsSpent:0,items:{} });
 const maxCount = 1000000;
 const valid = (n,a,b) => Number.isInteger(n) && n>=a && n<=b;
 const familySize=specimens.length;
 const itemKey=(baseId,tier)=>baseId+tiers.findIndex(t=>t.key===tier)*familySize;
 const breakCount=(items,baseId,tier)=>items[itemKey(baseId,tier)]?.broken??0;
-const found=(items,baseId,tier)=>!!items[itemKey(baseId,tier)];
-const superEligible=(items,base)=>breakCount(items,base,'rare')>=rarities.super.unlock||found(items,base,'super');
-const rareEligible=(items,base)=>breakCount(items,base,'normal')>=rarities.rare.unlock||found(items,base,'rare')||superEligible(items,base);
-const eligible=(profile,f)=>f.area<=profile.unlocked&&(profile.treasure.items[f.id]?.stock??0)<SPARE_CAP&&
-  (f.rarity==='normal'||(f.rarity==='rare'?rareEligible(profile.treasure.items,f.baseId):superEligible(profile.treasure.items,f.baseId)));
+const eligible=(profile,f)=>f.area<=profile.unlocked&&(profile.treasure.items[f.id]?.stock??0)<SPARE_CAP;
 
 export function glitterProgress(profile,baseId) {
   if(!valid(baseId,0,familySize-1))return null;
   const {items}=profile.treasure;
   const normal=breakCount(items,baseId,'normal'),rare=breakCount(items,baseId,'rare'),superCount=breakCount(items,baseId,'super');
-  // Already earned variants remain eligible for this family, even on legacy saves.
-  const superOpen=superEligible(items,baseId);
-  const rareOpen=rareEligible(items,baseId);
-  const unlocked=['normal',...(rareOpen?['rare']:[]),...(superOpen?['super']:[])];
-  const next=superOpen?null:rareOpen?{tier:'super',amount:rare,goal:rarities.super.unlock}:{tier:'rare',amount:normal,goal:rarities.rare.unlock};
-  return {normal,rare,super:superCount,total:normal+rare+superCount,unlocked,next};
+  return {normal,rare,super:superCount,total:normal+rare+superCount};
 }
-function guaranteedFigure(profile,all) {
-  // The first draw of each newly unlocked variant is guaranteed. Ownership
-  // history, including worn-out copies, serves as the durable claim.
-  for(const figure of all) {
-    if(figure.rarity!=='normal'&&!profile.treasure.items[figure.id])return figure;
-  }
-  return null;
+
+export function breakTickets(profile) {
+  const {broken=0,breakTicketsSpent=0}=profile.treasure;
+  const earned=Math.floor(broken/BREAKS_PER_TICKET),spent=Math.min(earned,breakTicketsSpent),progress=broken% BREAKS_PER_TICKET;
+  return { available:earned-spent, earned, spent, goal:BREAKS_PER_TICKET, progress, remaining:BREAKS_PER_TICKET-progress };
 }
-function focusedPool(profile,focus) {
-  if(!valid(focus?.baseId,0,familySize-1))return [];
-  const unlocked=glitterProgress(profile,focus.baseId).unlocked;
-  const items=profile.treasure.items;
-  const owned=tiers.some(t=>found(items,focus.baseId,t.key));
-  if(!owned)return [];
-  return unlocked.map(tier=>variantSpecimens[itemKey(focus.baseId,tier)])
-    .filter(f=>(items[f.id]?.stock??0)<SPARE_CAP);
-}
+
+// The separate replacement action applies only to the exact variant already
+// found; the ordinary chest, tickets and reward draws are always random.
 export function findFigure(profile,focus) {
-  const pool=focusedPool(profile,focus);
-  return guaranteedFigure(profile,pool)??pool.find(f=>f.rarity===focus?.tier)??pool.at(-1)??null;
+  if(!valid(focus?.baseId,0,familySize-1)||!Object.hasOwn(rarities,focus?.tier))return null;
+  const f=variantSpecimens[itemKey(focus.baseId,focus.tier)];
+  return profile.treasure.items[f.id]&&eligible(profile,f)?f:null;
 }
+
 export function rarityProgress(profile) {
-  const all=chestPool(profile),available=new Set(all.map(f=>f.rarity));
-  const index=Math.max(0,...tiers.map((t,i)=>available.has(t.key)?i:0));
-  const weights=allOdds[index];
-  const total=tiers.reduce((sum,{key})=>sum+(available.has(key)?weights[key]:0),0);
+  const available=new Set(chestPool(profile).map(f=>f.rarity));
+  const total=tiers.reduce((sum,{key})=>sum+(available.has(key)?GACHA_ODDS[key]:0),0);
   let cumulative=0,printed=0;
   const odds=Object.fromEntries(tiers.map(({key})=>{
     if(!total||!available.has(key))return [key,0];
-    cumulative+=weights[key];
+    cumulative+=GACHA_ODDS[key];
     const percent=Math.round(cumulative*100/total);
     const tierOdds=percent-printed;
     printed=percent;
     return [key,tierOdds];
   }));
-  const figure=guaranteedFigure(profile,all);
-  return {broken:profile.treasure.broken??0,odds,guaranteed:figure?.rarity??null,figure};
+  return {broken:profile.treasure.broken??0,odds};
 }
 
 export function cleanTreasure(value) {
@@ -145,6 +126,8 @@ export function cleanTreasure(value) {
     counted=Math.min(maxCount,counted+item.broken);
   }
   out.broken=Math.max(counted,valid(value.broken,0,maxCount)?value.broken:0);
+  if(valid(value.breakTicketsSpent,0,Math.floor(maxCount/BREAKS_PER_TICKET)))
+    out.breakTicketsSpent=Math.min(value.breakTicketsSpent,Math.floor(out.broken/BREAKS_PER_TICKET));
   return out;
 }
 export function chestPool(profile) {
@@ -161,32 +144,33 @@ function roll01(rng) {
   const n=rng();
   return Number.isFinite(n)?Math.max(0,Math.min(1-Number.EPSILON,n)):0;
 }
-export function openChest(profile,run,source,rng=Math.random,focus=null) {
-  if(!canOpen(profile,run,source,focus)) return null;
-  const box=profile.treasure;
-  let figure=focus?findFigure(profile,focus):null;
-  if(!figure) {
-    const all=chestPool(profile);
-    figure=guaranteedFigure(profile,all);
-    if(!figure) {
-      const available=new Set(all.map(f=>f.rarity));
-      const index=Math.max(0,...tiers.map((tier,i)=>available.has(tier.key)?i:0));
-      const odds=allOdds[index];
-      const availableTiers=tiers.filter(tier=>available.has(tier.key));
-      let roll=roll01(rng)*availableTiers.reduce((total,t)=>total+odds[t.key],0),tier=availableTiers[0];
-      for(const t of availableTiers){tier=t;roll-=odds[t.key];if(roll<0)break;}
-      const inTier=all.filter(f=>f.rarity===tier.key);
-      const missing=inTier.filter(f=>!box.items[f.id]),wornOut=inTier.filter(f=>box.items[f.id]?.stock===0);
-      const pool=missing.length?missing:wornOut.length?wornOut:inTier;
-      figure=pool[Math.floor(roll01(rng)*pool.length)];
-    }
-  }
-  if(source==='battle') run.coins-=TREASURE_COST;
-  else box.coins-=TREASURE_COST;
+function randomPrize(profile,rng) {
+  const all=chestPool(profile);
+  if(!all.length)return null;
+  const available=new Set(all.map(f=>f.rarity)), options=tiers.filter(t=>available.has(t.key));
+  let roll=roll01(rng)*options.reduce((sum,t)=>sum+GACHA_ODDS[t.key],0), tier=options[0];
+  for(const t of options){tier=t;roll-=GACHA_ODDS[t.key];if(roll<0)break;}
+  // Uniform within the rolled rarity, leaving ordinary odds for duplicates.
+  const pool=all.filter(f=>f.rarity===tier.key);
+  return pool[Math.floor(roll01(rng)*pool.length)];
+}
+function putInShelf(box,figure) {
   const item=box.items[figure.id]??={stock:0,wear:0,broken:0};
   item.stock++;
-  box.opened=Math.min(maxCount,box.opened+1);
   return figure;
+}
+export function grantSpecimen(profile,rng=Math.random) {
+  const figure=randomPrize(profile,rng);
+  return figure?putInShelf(profile.treasure,figure):null;
+}
+export function openChest(profile,run,source,rng=Math.random,focus=null) {
+  if(!canOpen(profile,run,source,focus)) return null;
+  const box=profile.treasure,figure=focus?findFigure(profile,focus):randomPrize(profile,rng);
+  if(!figure)return null;
+  if(source==='battle') run.coins-=TREASURE_COST;
+  else box.coins-=TREASURE_COST;
+  box.opened=Math.min(maxCount,box.opened+1);
+  return putInShelf(box,figure);
 }
 export function giftNormalSpecimen(profile, rotation = 0) {
   const all=variantSpecimens.filter(f=>f.rarity==='normal'&&eligible(profile,f));
@@ -198,8 +182,7 @@ export function giftNormalSpecimen(profile, rotation = 0) {
   item.stock++;
   return figure;
 }
-export function canOpenBatch(profile,run,source,count=10) {
-  if(!valid(count,1,10) || walletFor(profile,run,source)<TREASURE_COST*count) return false;
+function hasSlots(profile,count) {
   const {items}=profile.treasure;
   let remaining=count;
   for(const figure of chestPool(profile)) {
@@ -208,22 +191,40 @@ export function canOpenBatch(profile,run,source,count=10) {
   }
   return false;
 }
-export function openChestBatch(profile,run,source,count=10,rng=Math.random) {
-  if(!canOpenBatch(profile,run,source,count))return null;
-  // Stage all wallet, stock and rarity changes before committing. Unlike
-  // collecting ten individual results, failure never spends a partial amount.
-  const box=profile.treasure;
+export function canOpenBatch(profile,run,source,count=PAID_BATCH_COUNT) {
+  return count===PAID_BATCH_COUNT&&walletFor(profile,run,source)>=PAID_BATCH_COST&&hasSlots(profile,count);
+}
+export function canRedeemBreakTicket(profile) {
+  return breakTickets(profile).available>0&&hasSlots(profile,10);
+}
+function stagedBox(box) {
   const items=Object.fromEntries(Object.entries(box.items).map(([id,item])=>[id,{...item}]));
-  const staged={...profile,treasure:{...box,items}};
-  const stagedRun=run?{...run}:null;
-  const draws=[];
-  for(let i=0;i<count;i++){
-    const prize=openChest(staged,stagedRun,source,rng);
+  return {...box,items};
+}
+export function redeemBreakTicket(profile,rng=Math.random) {
+  if(!canRedeemBreakTicket(profile))return null;
+  const box=profile.treasure,staged={...profile,treasure:stagedBox(box)},draws=[];
+  for(let i=0;i<10;i++){
+    const prize=grantSpecimen(staged,rng);
     if(!prize)return null;
     draws.push(prize);
   }
+  staged.treasure.breakTicketsSpent=(box.breakTicketsSpent??0)+1;
   Object.assign(box,staged.treasure);
-  if(source==='battle')run.coins=stagedRun.coins;
+  return draws;
+}
+export function openChestBatch(profile,run,source,count=PAID_BATCH_COUNT,rng=Math.random) {
+  if(!canOpenBatch(profile,run,source,count))return null;
+  const box=profile.treasure,staged={...profile,treasure:stagedBox(box)},draws=[];
+  for(let i=0;i<count;i++){
+    const prize=grantSpecimen(staged,rng);
+    if(!prize)return null;
+    draws.push(prize);
+  }
+  staged.treasure.opened=Math.min(maxCount,staged.treasure.opened+count);
+  if(source==='treasure')staged.treasure.coins-=PAID_BATCH_COST;
+  Object.assign(box,staged.treasure);
+  if(source==='battle')run.coins-=PAID_BATCH_COST;
   return draws;
 }
 // A shelf lock belongs to the design AND rarity, including spare copies.
@@ -238,13 +239,13 @@ export function protectToy(profile,id,enabled) {
 export function streakToys(profile) {
   return variantSpecimens.flatMap(figure=>{
     const item=profile.treasure.items[figure.id];
-    return item?.stock>0&&!item.protected ? Array.from({length:item.stock},()=>figure) : [];
+    return item?.stock>1&&!item.protected ? Array.from({length:item.stock-1},()=>figure) : [];
   });
 }
 
 export function popShelfToy(profile,id) {
   const item=profile.treasure.items[id], figure=variantSpecimens[id];
-  if(!figure||!item?.stock||item.protected) return null;
+  if(!figure||!(item?.stock>1)||item.protected) return null;
   return squeeze(profile,id,true);
 }
 
@@ -252,17 +253,17 @@ export function squeeze(profile,id,instant=false) {
   const box=profile.treasure,item=box.items[id],figure=variantSpecimens[id];
   if(!figure || !item?.stock) return null;
   const wear=instant ? figure.uses : ++item.wear,cracked=wear===figure.uses;
-  let unlocked=[],glitter=null;
+  const before=breakTickets(profile);
+  let glitter=null;
   if(cracked) {
-    const before=glitterProgress(profile,figure.baseId);
     item.stock--;
     item.wear=0;
     item.broken=Math.min(maxCount,item.broken+1);
     box.broken=Math.min(maxCount,(box.broken??0)+1);
     glitter=glitterProgress(profile,figure.baseId);
-    unlocked=glitter.unlocked.filter(tier=>!before.unlocked.includes(tier));
   }
-  return {wear,cracked,stock:item.stock,uses:figure.uses,rarity:figure.rarity,unlocked,glitter};
+  const tickets=cracked?breakTickets(profile):before;
+  return {wear,cracked,stock:item.stock,uses:figure.uses,rarity:figure.rarity,glitter,tickets,ticketEarned:tickets.earned>before.earned};
 }
 
 export const LOOT_DIVISOR = 5;

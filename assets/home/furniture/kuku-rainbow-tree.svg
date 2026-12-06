@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 110">
+ <defs><linearGradient id="body" x2=".22" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#d0e9aa"/><stop offset="1" stop-color="#85b890"/></linearGradient></defs>
+ <ellipse cx="76" cy="99" rx="52" ry="6" fill="#715468" opacity=".18"/>
+ <g stroke="#815a73" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"><path d="M70 57q-5 20-5 33l-17 7 26-1h27l-15-7-4-31Z" fill="#ae8268"/><path d="M72 66q-5-8-12-13m19 17 18-17" fill="none" stroke="#815d55"/><path d="M33 55c-12-13-4-26 12-29 1-14 16-21 31-14 13-7 30-1 34 10 19 0 26 20 17 31 5 18-16 23-25 16-11 11-35 10-44 1-14 6-26 0-29-10Z" fill="url(#body)"/><path d="M40 41q30-37 72 1M43 47q34-34 65 0m-60 5q28-26 55 0m-51 4q22-18 46 0" fill="none" stroke="#ffb3be"/><path d="M43 48q34-33 65 0" fill="none" stroke="#ffd778"/><path d="M48 52q28-26 55 0" fill="none" stroke="#a2d6e4"/><path d="M52 56q22-18 46 0" fill="none" stroke="#c9b0e8"/><path d="m40 55 2 6 6 1-5 4 1 6-5-3-5 3 1-6-5-4 7-1Zm77-3 2 6 6 1-4 4 1 6-6-3-5 3 1-6-5-4 7-1Z" fill="#ffe8a8"/><path d="M19 33v11m-6-6h12m112 1v11m-6-6h12" stroke="#be9a5d"/></g>
+ </svg>

@@ -11,7 +11,7 @@ export function cameraFor(player, view = VIEW) {
 export const spells = ['ほしの たま', 'ほしの シャワー', 'まわる おほしさま', 'つながる かみなり', 'ほしの あらし', 'にじいろ バースト'];
 export const upgrades = {
   power: { name: 'まもり兵の こうげき', hint: 'まもり兵の こうげきが つよくなる', max: 5, levels: 3, caps:[5,10,15], base: 10, step: 6 },
-  friend: { name: 'まもり兵の はんい', hint: 'まもり兵の こうげきが とおくまで とどく', max: 3, levels: 4, caps:[3,7,12], base: 13, step: 8 },
+  friend: { name: 'まもり兵の はんい', hint: 'Lv 3 から、みはりねこが とおい てきを うちかえす', max: 3, levels: 4, caps:[3,7,12], base: 13, step: 8 },
   castle: { name: 'おしろの たて', hint: 'おしろが げんきになる', max: 4, levels: 4, caps:[4,9,16], base: 15, step: 7 },
 };
 export const worlds = [
