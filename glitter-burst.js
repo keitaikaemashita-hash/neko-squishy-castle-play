@@ -168,3 +168,41 @@ export function glitterBurst(ctx,width,height,rarity,progress,soft=false,kind=''
   }
   ctx.restore();
 }
+
+// A bright local snap, followed by slowly settling powder, stars and glass beads.
+// Compose several layers on one transparent canvas so a new pop never wipes a tail.
+export function shelfPopBurst(ctx,width,height,rarity,age,soft=false,seed=1){
+  if(age<0||age>=1.65)return;
+  const tier=rarity==='super'?2:rarity==='rare'?1:0;
+  const colors=palettes[rarity]?.colors??palettes.normal.colors;
+  const scale=Math.min(width/520,height/340),x=width*.5+(random(seed,8)-.5)*(soft?0:65)*scale,y=height*.51;
+  const snap=clamp(age/.22),tail=clamp((age-.05)/1.60);
+  ctx.save();
+  if(snap<1){
+    const spread=ease(snap),fade=(1-snap)**1.9;
+    if(!soft){
+      const halo=ctx.createRadialGradient(x,y,0,x,y,(58+spread*72)*scale);
+      halo.addColorStop(0,'#fffef4');halo.addColorStop(.56,colors[0]);halo.addColorStop(1,'#fff0');
+      ctx.fillStyle=halo;ctx.globalAlpha=.57*fade;dot(ctx,x,y,(58+spread*72)*scale);
+    }
+    ctx.strokeStyle=colors[0];ctx.globalAlpha=.92*fade;ctx.lineWidth=(2+3*fade)*scale;
+    ctx.beginPath();ctx.ellipse(x,y,(26+spread*112)*scale,(19+spread*69)*scale,-.12,0,TAU);ctx.stroke();
+    for(let i=0;i<(soft?6:10+tier*4);i++){
+      const a=i*2.39996+seed,r=(30+random(i,seed)*54+spread*42)*scale;
+      ctx.fillStyle=colors[i%colors.length];ctx.globalAlpha=fade*.91;
+      star(ctx,x+Math.cos(a)*r,y+Math.sin(a)*r*.68,(4+random(i,seed+2)*7)*scale,a,.22);
+    }
+  }
+  const fly=soft?.42:ease(clamp(age/.66)),fade=(1-tail**1.7)*Math.min(1,age/.028);
+  const count=soft?17+tier*6:37+tier*18;
+  for(let i=0;i<count;i++){
+    const a=random(i,seed+10)*TAU,r=31+random(i,seed+11)*181,heavy=i%7===0;
+    const px=x+Math.cos(a)*r*scale*fly,py=y+(Math.sin(a)*r*.57*fly+(soft?18:Math.min(69,age**2*(heavy?105:43))))*scale;
+    const glint=soft?.81:.66+.21*Math.sin(age*(11+i%7)+i*2);
+    ctx.fillStyle=colors[i%colors.length];ctx.globalAlpha=fade*glint;
+    if(heavy)jewel(ctx,px,py,(3.7+tier*.9+random(i,seed+12)*3)*scale,soft?.15:a+age*1.8,colors[i%colors.length],fade*glint);
+    else if(i%4===0)star(ctx,px,py,(3+tier*.9+random(i,seed+13)*6)*scale,a,.25,i%8===0?5:4);
+    else dot(ctx,px,py,(.9+random(i,seed+14)**2*2.8)*scale);
+  }
+  ctx.restore();
+}

@@ -1,10 +1,10 @@
-import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=30';
+import { BOSS_ALERT_DURATION, BURST_CHARGE, MAX_LEVEL, STUDY_CHARGE, GEM_LIFETIME, MAX_GEM_DROPS, MAGIC_MAX, OTOMO_CAP, STAR_RUSH_SECONDS, STAR_BURST_INTERVAL, heroMaxHp } from './engine.js?v=32';
 import { FIELD, toys, upgrades, worlds, trials } from './worlds.js?v=30';
 
-import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=30';
+import { cleanTreasure, LOOT_DIVISOR, treasureState } from './treasure.js?v=32';
 import { ATTACKS, TECH_CAP, CASTLE_RECRUIT_CAP, ESCORT_RECRUIT_CAP, normalizeFieldClaims } from './field-loot.js?v=30';
 
-import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=30';
+import { cleanHome, homeState, rememberHomeRecruits } from './home-state.js?v=32';
 import { DEFAULT_KANJI_RATE } from './kanji-quiz.js?v=30';
 import { applyShopKit, cleanShop, shopState } from './shop.js?v=30';
 
@@ -59,7 +59,12 @@ function upgradeHero(run) {
   run.chestRecruitCount=validInt(run.chestRecruitCount,0,100000) ? run.chestRecruitCount : 0;
   run.techs=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validInt(run.techs?.[k],1,TECH_CAP)).map(k=>[k,run.techs[k]]));
   run.techAt=Object.fromEntries(Object.keys(ATTACKS).filter(k=>validNumber(run.techAt?.[k],0,86410)).map(k=>[k,run.techAt[k]]));
-  for(const e of run.enemies) e.slow=validNumber(e.slow,0,8) ? e.slow : 0;
+  run.watchPressure=Array.from({length:4},(_,i)=>validNumber(run.watchPressure?.[i],0,1)?run.watchPressure[i]:0);
+  for(const e of run.enemies){
+    e.slow=validNumber(e.slow,0,8) ? e.slow : 0;
+    e.rangedAt=validNumber(e.rangedAt,0,86410)?e.rangedAt:run.waveTime+2;
+    if(!validPoint(e.aim)||!validNumber(e.aim.total,.76,1.05)||!validNumber(e.aim.left,0,e.aim.total))delete e.aim;
+  }
   return run;
 }
 function upgradeGroundLoot(run) {
@@ -132,7 +137,7 @@ function validRun(run) {
     ['serial', 'spawned', 'kills', 'hits', 'coins'].every(key => validInt(run[key], 0, 1000000)) &&
     validInt(run.rng, 0, 4294967295) && validNumber(run.attack, -1, 2) &&
     validItems(run.enemies, enemy => validPoint(enemy) &&
-      ['jelly', 'dash', 'guard', 'twin', 'mini', 'tin', 'boss'].includes(enemy.type) &&
+      ['jelly', 'dash', 'guard', 'twin', 'mini', 'tin', 'boss', 'caster'].includes(enemy.type) &&
       ['id', 'hp', 'max', 'radius', 'speed', 'attackAt', 'hit', 'stage', 'cue']
         .every(key => validNumber(enemy[key], -2, 86410))) &&
     validItems(run.drops, coin => validPoint(coin) && validInt(coin.value, 1, 1000000) && validNumber(coin.age, 0, 86400));

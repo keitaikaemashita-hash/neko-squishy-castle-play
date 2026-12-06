@@ -1,7 +1,8 @@
 import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=30';
-import { claimHomeGift, HOME_GIFT_LIMIT, HOME_GRID, homeShelves, homeSoldiers, setFurniture } from './home-state.js?v=30';
+import { claimHomeGift, HOME_GIFT_LIMIT, HOME_GRID, homeShelves, homeSoldiers, setFurniture } from './home-state.js?v=32';
 import { applyShopKit,equipShopItem,SHOP_ITEMS } from './shop.js?v=30';
-import { drawSpecimen } from './squish-art.js?v=30';
+import { drawSpecimen } from './squish-art.js?v=32';
+import { protectToy } from './treasure.js?v=32';
 
 const el=id=>document.getElementById(id);
 const slotPoint=i=>({x:11+(i%6)*15.6,y:49+Math.floor(i/6)*17});
@@ -19,7 +20,7 @@ const room=`<svg class="home-scenery" aria-hidden="true" viewBox="0 0 720 360" p
  <path fill="url(#room-paper)" d="M0 0h720v163H0Z"/><path d="M0 159h720v201H0Z" fill="url(#room-floor)"/><path d="M0 148h720v13H0Z" fill="#c48e6e"/><path d="M0 149h720" stroke="#ffe6b8" stroke-width="4"/>
  <path d="M288 128V62q0-40 70-40t70 40v66Z" fill="#8f624e"/><path d="M296 119V64q0-33 62-33t62 33v55Z" fill="#a9e2e8"/><path d="M296 97q25-30 63 4 40-38 61 5v13H296Z" fill="#9ac484"/><path d="M358 32v88m-62-42h124" stroke="#fff1cd" stroke-width="7"/><path d="M296 37q-5 61-20 76 15 8 39 2-15-37-19-78m124 0q5 61 20 76-15 8-39 2 15-37 19-78" fill="#c68abd"/>
  <path d="M283 125h149v10H283Z" fill="#fff1d3"/><rect x="64" y="41" width="69" height="70" rx="11" fill="#bc8d6d"/><rect x="70" y="47" width="57" height="58" rx="8" fill="#ffedce"/><path d="M90 68q-7-10-14 1-4 6 4 17 17 17 29-1 8-11 1-18-7-7-15 1Z" fill="#e7a3a7"/><g fill="#fff4cc"><path d="m597 50 6 14 15 2-11 10 3 15-13-7-13 7 3-15-11-10 15-2Z"/><circle cx="628" cy="98" r="7"/></g></svg>`;
-export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,preview,cue,lessMotion,playToy,fight}){
+export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,preview,cue,lessMotion,playToy,playStreak,fight}){
  let zone='room',mode='walk',chosen=null,back='title',district=0,trainingChoice=null;
  let hero={x:48,y:82},target={...hero},message='';
  const owned=()=>FURNITURE.filter(item=>profile.shop.owned.includes(item.id));
@@ -50,12 +51,28 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   mode=kind;
   const clear=kind==='clear',items=homeShelves(profile)[kind];
   const title=clear?'クリアの スクイーズ':'ガチャの スクイーズ';
-  const cards=items.map(({figure,stock,wear,rarity})=>'<button type="button" class="home-display-card" data-home-toy="'+figure.id+'">'+
+  const protectText=locked=>locked?'🔒 ほご中':'🔓 ほごする';
+  const cards=items.map(({figure,stock,wear,rarity})=>{
+   const locked=profile.treasure.items[figure.id]?.protected===true;
+   return '<div class="home-toy-slot"><button type="button" class="home-display-card" data-home-toy="'+figure.id+'">'+
    '<canvas width="256" height="187" aria-hidden="true"></canvas><strong>'+safe(figure.name)+'</strong><small>'+
-   (clear?'こわれない':safe(rarity)+' ・ '+stock+'こ ・ あと '+(figure.uses-wear)+'かい')+'</small></button>').join('');
-  openPanel('home','<div class="home-shell">'+nav(true)+heading(title,clear?'クリアで もらった こわれない スクイーズ。':'たからばこや プレゼントで もらった スクイーズ。')+
+   (clear?'こわれない':safe(rarity)+' ・ '+stock+'こ ・ あと '+(figure.uses-wear)+'かい')+'</small></button>'+
+   (clear?'':'<button type="button" class="home-toy-lock" data-home-protect="'+figure.id+'" aria-pressed="'+locked+'" aria-label="'+safe(figure.name)+'の '+safe(rarity)+'を ほご">'+protectText(locked)+'</button>')+'</div>';
+  }).join('');
+  openPanel('home','<div class="home-shell">'+nav(true)+heading(title,clear?'クリアで もらった こわれない スクイーズ。':'えらんで ぷにぷに。れんぞくなら 1タップで われるよ。')+
+   (!clear&&playStreak&&items.length?'<div class="streak-shelf-entry">'+button('home-streak','💥 れんぞくで わる',true)+'<small>🔒 ほごした しゅるいは のこるよ。</small></div>':'')+
    '<div class="home-display-grid" aria-label="'+title+'">'+cards+'</div>'+
    (items.length?'':'<p class="home-empty">'+(clear?'まだ ないよ。たたかいで なみを クリアすると もらえるよ。':'まだ ないよ。おみせの たからばこで みつけよう。')+'</p>')+'</div>');
+  if(el('home-streak'))on('home-streak',()=>playStreak(()=>shelf(kind)));
+  for(const node of el('panel').querySelectorAll('[data-home-protect]')){
+   node.onclick=()=>{
+    const value=node.getAttribute('aria-pressed')!=='true';
+    if(update(()=>protectToy(profile,Number(node.dataset.homeProtect),value))){
+     node.setAttribute('aria-pressed',String(value));
+     node.textContent=protectText(value);
+    }
+   };
+  }
   bindNav(()=>{mode='walk';display();});
   for(const node of el('panel').querySelectorAll('[data-home-toy]')){
    const figure=items.find(value=>String(value.figure.id)===node.dataset.homeToy).figure;

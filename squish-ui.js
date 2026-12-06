@@ -1,9 +1,9 @@
 import { toyFeelTier } from './feel-steps.js?v=30';
-import { extraSquishSound } from './squish-sound-extra.js?v=30';
-import { glitterBurst } from './glitter-burst.js?v=30';
-import { drawSpecimen, squishRecovery, tactileSound } from './squish-art.js?v=30';
-import { inCastle } from './engine.js?v=30';
-import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, TREASURE_COST, USES } from './treasure.js?v=30';
+import { extraSquishSound } from './squish-sound-extra.js?v=32';
+import { glitterBurst, shelfPopBurst } from './glitter-burst.js?v=32';
+import { drawSpecimen, squishRecovery, tactileSound } from './squish-art.js?v=32';
+import { inCastle } from './engine.js?v=32';
+import { canOpen, canOpenBatch, chestPool, materials, rarities, rarityProgress, glitterProgress, findFigure, specimens, variantSpecimens, squeeze, streakToys, popShelfToy, TREASURE_COST, USES } from './treasure.js?v=32';
 
 export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,oldBook,askChest,lessMotion,soundReady,soundOutput,soundSync,openShop,celebrateTouch}) {
   const el=id=>document.getElementById(id);
@@ -158,6 +158,91 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     on('gallery-chest',()=>chestFromGallery(before,area,tier,exitedFromChest));
     on('gallery-back',()=>exitedFromChest?returnToChest(before):goBack(before));
   }
+  function streak(before,back=()=>gallery(before)){
+    const soft=lessMotion();
+    let count=0, serial=0, burstFrame=0, paintFrame=0, bursts=[];
+    let lined=streakToys(profile);
+    openPanel('squish-streak','<div class="streak-shell" data-own-top-nav><nav class="home-top" aria-label="もどる">'+
+      button('toy-back','‹ たなに もどる')+'</nav>'+heading('れんぞくで わる')+
+      '<p class="streak-instructions">1タップで パン！ つぎのこが すぐ くるよ。</p>'+
+      '<div id="streak-board" class="streak-board"><button id="streak-pop" type="button" aria-label="スクイーズを ひとつ わる">'+
+      '<canvas id="streak-toy" width="520" height="340" aria-hidden="true"></canvas>'+
+      '<span id="streak-label"></span></button><canvas id="streak-burst" width="520" height="340" aria-hidden="true"></canvas>'+
+      '<b id="streak-word" aria-hidden="true"></b></div>'+
+      '<div class="streak-count"><span id="streak-total"></span><strong id="streak-status" role="status"></strong></div>'+
+      '<div id="streak-next" class="streak-next" aria-label="つぎの スクイーズ"></div>'+
+      '<p id="streak-note" class="streak-note"></p></div>');
+    const buttonNode=el('streak-pop'), board=el('streak-board'), glyph=el('streak-word'), canvas=el('streak-toy'), fx=el('streak-burst');
+    const fxCtx=fx.getContext('2d');
+    const next=el('streak-next'),status=el('streak-status'),note=el('streak-note');
+    const refresh=(animate=false)=>{
+      const figure=lined[0];
+      el('streak-total').textContent='のこり '+lined.length+'こ';
+      el('streak-label').textContent=figure ? figure.name+' を わる' : 'おしまい！';
+      buttonNode.setAttribute('aria-label',figure?figure.name+'を ひとつ わる':'われる スクイーズは ありません');
+      buttonNode.disabled=!figure;
+      // Keep the whole pad in the same place even when the label or toy changes.
+      if(paintFrame) cancelAnimationFrame(paintFrame);
+      if(!figure)canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+      else {
+        const wear=profile.treasure.items[figure.id].wear;
+        drawSpecimen(canvas,figure,{wear});
+        if(animate&&!soft)canvas.animate([{scale:.83,opacity:.52,translate:'-5% 4%'},{scale:1.02,opacity:1,translate:'0 0'},{scale:1}],{duration:177,fill:'none'});
+      }
+      next.innerHTML=lined.slice(1,6).map((f,i)=>'<figure data-streak-next="'+f.id+'" data-rarity="'+f.rarity+'"><canvas width="144" height="107" aria-hidden="true"></canvas><figcaption>'+f.name+'</figcaption></figure>').join('');
+      // Small queue artwork never delays the center button's immediate feedback.
+      paintFrame=requestAnimationFrame(()=>{
+        if(!next.isConnected)return;
+        for(const slot of next.children)drawSpecimen(slot.querySelector('canvas'),variantSpecimens[Number(slot.dataset.streakNext)],{tiny:true});
+        paintFrame=0;
+      });
+      note.textContent=figure?'🔒 ほごした スクイーズは ここには でないよ。':
+        Object.values(profile.treasure.items).some(item=>item.stock>0&&item.protected)?'🔒 ほごした スクイーズは たなに のこっているよ。':'また たからばこで みつけよう。';
+    };
+    function paintBursts(now){
+      if(!board.isConnected)return;
+      fxCtx.clearRect(0,0,fx.width,fx.height);
+      bursts=bursts.filter(pop=>now-pop.at<1650);
+      for(const pop of bursts)shelfPopBurst(fxCtx,fx.width,fx.height,pop.rarity,(now-pop.at)/1000,soft,pop.id);
+      if(bursts.length)burstFrame=requestAnimationFrame(paintBursts);
+      else {glyph.textContent='';burstFrame=0;}
+    }
+    function playPop(figure){
+      if(!profile.settings.sound||document.hidden)return;
+      const audio=soundReady();
+      const step=serial;
+      const fire=()=>board.isConnected&&profile.settings.sound&&!document.hidden&&
+        extraSquishSound(audio,figure,'streak',{power:1.15,serial:step,output:soundOutput?.()});
+      if(audio?.state==='running')fire();
+      else if(audio?.state==='suspended')void audio.resume().then(fire).catch(()=>{});
+    }
+    on('toy-back',back);
+    on('streak-pop',()=>{
+      const figure=lined[0];
+      if(!figure)return;
+      const item=profile.treasure.items[figure.id],prev={...item},total=profile.treasure.broken;
+      const result=popShelfToy(profile,figure.id);
+      if(!result){lined=streakToys(profile);refresh();return;}
+      if(save()===false){
+        Object.assign(item,prev);profile.treasure.broken=total;
+        status.textContent='セーブできなかったので、のこしたよ。';
+        return;
+      }
+      lined.shift();
+      serial++;count++;
+      bursts.push({at:performance.now(),rarity:figure.rarity,id:serial});
+      if(bursts.length>6)bursts.shift();
+      if(!burstFrame)burstFrame=requestAnimationFrame(paintBursts);
+      glyph.textContent=figure.rarity==='super'?'ぱぁん！':'パン！';
+      for(const anim of glyph.getAnimations())anim.cancel();
+      glyph.animate([{opacity:1,scale:soft?1:.74},{opacity:1,scale:soft?1:1.12,offset:.24},{opacity:0,scale:1}],{duration:420,fill:'both'});
+      playPop(figure);
+      status.textContent=count+'こ われた！ ラメ ＋'+count+(result.unlocked[0]?' ・ '+rarities[result.unlocked[0]].label+' かいほう！':'');
+      refresh(true);
+      if(!lined.length)el('toy-back').focus({preventScroll:true});
+    });
+    refresh();
+  }
   function room(figure,before,exitedFromChest=false,returnToRewards=null) {
     const premium=figure.forever===true, fromHome=before==='home';
     const item=premium?{stock:1,wear:0}:profile.treasure.items[figure.id];
@@ -219,13 +304,13 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     function animate(now) {
       if(!pad.isConnected)return;
       const dt=Math.min(.05, Math.max(.001,(now-last)/1000));last=now;
-      const breaking=breakAt>=0, beat=breaking?now-breakAt:0, hold=soft?42:tier==='super'?140:104;
+      const breaking=breakAt>=0, beat=breaking?now-breakAt:0, hold=soft?22:tier==='super'?66:48;
       if (breaking) {
         nowDepth=Math.max(mat.depth*.88,nowDepth*.95);
         if(beat>=hold && !breakSound){
           breakSound=true;pad.classList.remove('tactile-prebreak');pad.classList.add('tactile-cracked');
-          word.textContent=tier==='super'?'きらっ ぱぁん！':figure.kind==='wax'||figure.kind==='hard'?'ぱきん！':tier==='rare'?'ぱぁん！':'ぱふっ！';
-          play('break',wear);
+          word.textContent=tier==='super'?'きらっ ぱぁん！':figure.kind==='wax'||figure.kind==='hard'?'ぱきん！':tier==='rare'?'ぱぁん！':'パン！';
+          play('break',wear,1.20);
         }
       } else if (pointer!==null) {
         const warm=figure.kind==='wax' ? 1 + Math.min(1,wear/7)*.32 : 1;
@@ -258,17 +343,21 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
         nowDepth=recovery.depth;markDepth=recovery.pressure;rim=recovery.rim;
         [reach,rise,rotation]=pullStart.map(x=>x*recovery.pull);
       }
-      const broken=breaking, t=broken&&beat>=hold?Math.min(1,(beat-hold)/(soft?280:tier==='super'?1290:tier==='rare'?1160:1030)):-1;
+      const broken=breaking, t=broken&&beat>=hold?Math.min(1,(beat-hold)/(soft?280:tier==='super'?1730:tier==='rare'?1670:1650)):-1;
       const touchPhase=pointer!==null?(swiped?'drag':'press'):releaseAt>=0?'release':'idle';
       gestureAge=Math.max(0,(now-(touchPhase==='drag'?dragAt:touchPhase==='release'?releaseAt:pressAt))/1000);
       const touchGesture=gesture||(premHold?'hold':'press');
       if(pad.dataset.touch!==touchPhase)pad.dataset.touch=touchPhase;
       if(pad.dataset.gesture!==touchGesture)pad.dataset.gesture=touchGesture;
-      word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':premium&&gestureAge<.32&&releaseAt>=0?String(Math.max(0,.8-gestureAge*2.5)):'0';
+      word.style.opacity=broken?(t<.80?'.93':'0'):pointer!==null?'1':gestureAge<.27&&releaseAt>=0?String(Math.max(0,.75-gestureAge*2.8)):'0';
       drawSpecimen(canvas,figure,{depth:nowDepth,drag:broken?0:drag*Math.max(0,pointer!==null?1:nowDepth/.32),wear,burst:t,
         prep:broken&&t<0,soft,touchPhase,touchAge:gestureAge,touchX,touchY,pressure:broken?0:markDepth,rim:broken?0:rim,swipe:soft?reach*.65:reach,lift:soft?rise*.65:rise,twist:soft?rotation*.40:rotation,
         shine:Math.min(1,Math.abs(reach)*1.4+Math.abs(rise)*.8+Math.abs(rotation)*.9+Math.max(0,nowDepth)*1.42+glowRank*(pointer!==null?.095:.04))});
-      if (t>=0&&t<1) glitterBurst(canvas.getContext('2d'),canvas.width,canvas.height,tier,t,soft,figure.kind);
+      if (t>=0&&t<1) {
+        const ctx=canvas.getContext('2d');
+        glitterBurst(ctx,canvas.width,canvas.height,tier,t,soft,figure.kind);
+        shelfPopBurst(ctx,canvas.width,canvas.height,tier,(beat-hold)/1000,soft,figure.id);
+      }
       if (t>=.57&&accumulated&&!glitterShown) {
         glitterShown=true;
         const next=accumulated.next;
@@ -308,12 +397,14 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
       dragAt=pressAt;pulseAt=pressAt+420;premHold=false;
       pressNumber=pressAt-oldPressAt<290?Math.min(4,pressNumber+1):1;oldPressAt=pressAt;
       word.textContent=premium&&pressNumber>1?'ぷにぷに！':mat.verb;
+      if(!premium&&pressNumber>1)word.textContent='ぷにぷに！';
+      if(!premium&&!soft)nowDepth=Math.max(nowDepth,mat.depth*.22);
       play('press',wear,premium?Math.min(1,.64+pressNumber*.09):1);paint();
     };
     const lift=(commit)=>{
       if(pointer===null)return;
       pointer=null;releaseAt=performance.now();
-      heldDepth=Math.max(nowDepth,swiped?0:mat.depth*.08);
+      heldDepth=Math.max(nowDepth,swiped?0:mat.depth*(premium?.13:soft?.26:.54));
       releasePressure=markDepth;
       pullStart=[reach,rise,rotation];
       const t=releaseAt-pressAt;
@@ -410,5 +501,5 @@ export function toyRoom({profile,getRun,openPanel,heading,button,on,save,goBack,
     }
     drawSpecimen(canvas,figure,{wear});
   }
-  return {chest,returnToChest,reveal,gallery,room};
+  return {chest,returnToChest,reveal,gallery,room,streak};
 }

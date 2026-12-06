@@ -1,7 +1,7 @@
 import { furnitureById } from './furniture.js?v=30';
 import { SHOP_ITEMS } from './shop.js?v=30';
 import { toys } from './worlds.js?v=30';
-import { giftNormalSpecimen, keepsake, rarities, variantSpecimens } from './treasure.js?v=30';
+import { giftNormalSpecimen, keepsake, rarities, variantSpecimens } from './treasure.js?v=32';
 
 export const HOME_GIFT_LIMIT = 1;
 export const HOME_GRID = 18;

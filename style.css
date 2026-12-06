@@ -220,9 +220,9 @@ h2{font-size:clamp(23px,4.4vw,36px);line-height:1.2}
 .math-operand{display:inline-grid;grid-template-rows:auto 1fr;justify-items:center;align-items:start;gap:8px}
 .math-dots{display:grid;gap:4px;margin-top:1px}
 .dot-five{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(2px,.9vw,6px);padding:4px;border:1px solid #c2a1ad;background:#fff6e8;border-radius:5px}
-.pip{display:block;width:clamp(6px,1.6vw,13px);height:clamp(6px,1.6vw,13px);border:1px solid #c8b1b6;border-radius:50%;background:#e9dcd8}
-.first .filled{background:#29786d;border-color:#215a59}
-.second .filled{background:#a8425b;border-color:#842e4a}
+.pip{display:block;width:clamp(6px,1.6vw,13px);height:clamp(6px,1.6vw,13px);border:1px solid #d6c6bd;border-radius:50%;background:transparent}
+.math-operand .pip.filled{background:#29786d;border-color:#215a59}
+.math-operand.is-subtract .pip.filled{background:#a8425b;border-color:#842e4a}
 @media(max-height:495px) and (orientation:landscape){
   dialog[data-mode="quiz"] #panel{padding:8px 15px;gap:6px}
   dialog[data-mode="quiz"] .question{font-size:26px;padding:6px}

@@ -152,15 +152,33 @@ function rewardSound(s, material, phase, motion) {
       break;
   }
 }
+// Repeated quick pops have a short percussive body, and tuned rather than
+// competing after-rings. Keep the long theatrical break for single-toy mode.
+function streakSound({tone,hiss,rng},figure,step) {
+  const rank=figure.rarity==='super'?2:figure.rarity==='rare'?1:0;
+  const [body,crack]={
+    mochi:[148,1490],jelly:[198,1860],wax:[174,2840],hard:[226,3200],fur:[114,1640],foam:[104,1150],
+  }[figure.kind]??[146,1560];
+  const pitch=.9+rng()*.2;
+  tone(0,body*1.3*pitch,body*.47,.097,.27,'triangle',.005);
+  tone(.005,body*1.88,body*.73,.108,.14,'sine',.006);
+  hiss(0,crack*1.14,crack*.53,.055,.29,1.18);
+  hiss(.023,crack*.72,crack*.41,.067,.13,1.52);
+  const chime=[523.25,659.25,783.99,1046.5,783.99,659.25][step%6];
+  tone(.045,chime,chime,.153,.080+rank*.016,'sine',.014);
+  if(rank)tone(.096,chime*2,chime*2,.215,.048+rank*.007,'sine',.02);
+  if(rank===2)tone(.15,chime*2.5,chime*2.5,.22,.043,'sine',.035);
+}
+
 function breakSound({tone,hiss,rng},figure,wear) {
   const type=figure.kind, rank=figure.rarity==='super'?2:figure.rarity==='rare'?1:0;
   const crack={mochi:[850,1.05,128],jelly:[1200,1.15,175],wax:[3100,2.1,137],hard:[3650,2.3,222],fur:[1780,.55,100],foam:[690,.7,94]}[type]??[1400,1.1,120];
   const [center,q,body]=crack, brittle=type==='wax'||type==='hard';
   const dry=type==='fur'||type==='foam', spring=type==='jelly'||type==='mochi';
   const tension=clamp(Number(wear)||0,0,40);
-  tone(0,body,46,.245,.225,'triangle',.004);
+  tone(0,body*1.22,46,.21,.29,'triangle',.003);
   tone(.007,body*(spring?1.1:1.75),body*(spring?2.9:.60),spring?.168:.114,.153,'sine',.006);
-  hiss(0,center*.79,center*1.39,dry?.193:.125,.236,q,dry?'lowpass':'bandpass');
+  hiss(0,center*1.18,center*.75,dry?.14:.093,.33,q,dry?'lowpass':'bandpass');
   for(let i=0;i<(brittle?6:4);i++) {
     const peak=center*(.79+rng()*.8)+tension*7, d=.018+i*(brittle?.029:.036);
     hiss(d,peak,peak*(.52+rng()*.39),.055+i*.009,.145/(1+i*.23),q);
@@ -317,19 +335,20 @@ export function extraSquishSound(audio, figure, phase, {power=1, wear=0, gesture
   if(!figure)return false;
   const keepsake=figure.forever===true;
   const phaseKey=phase==='hold'?'pulse':phase;
-  if(keepsake?(!profiles[figure.kind]||!['press','release','swipe','pulse'].includes(phaseKey)):(!gachaMaterials[figure.kind]||!['press','release','swipe','break','tension','glitter','settle'].includes(phaseKey)))return false;
+  if(keepsake?(!profiles[figure.kind]||!['press','release','swipe','pulse'].includes(phaseKey)):(!gachaMaterials[figure.kind]||!['press','release','swipe','break','streak','tension','glitter','settle'].includes(phaseKey)))return false;
   if(!audio||audio.state!=='running'&&typeof audio.startRendering!=='function')return false;
   const direction=classifySquishGesture(gesture);
   if(phaseKey==='swipe'&&direction.kind==='locked')return true;
   const cfg=audioState(audio),now=audio.currentTime;
-  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.44,tension:.17,glitter:.22,settle:.23}[phaseKey];
+  const interval={press:.074,release:.090,swipe:.136,pulse:.222,break:.34,streak:.061,tension:.17,glitter:.22,settle:.23}[phaseKey];
   if(cfg.active>=7 || now-(cfg.last[phaseKey]??-10)<interval)return true;
   cfg.last[phaseKey]=now;
-  const strength=clamp(Number(power)||.55,.24,1);
+  const strength=clamp(Number(power)||.55,.24,phaseKey==='break'||phaseKey==='streak'?1.22:1);
   const count=Number.isFinite(serial)?serial:++cfg.serial;
   const seed=14121+(figure.id??0)*311+count*1619;
   const s=synth(audio,cfg,output??audio.destination,strength,seed);
-  if(phaseKey==='break')breakSound(s,figure,wear);
+  if(phaseKey==='streak')streakSound(s,figure,Math.abs(count));
+  else if(phaseKey==='break')breakSound(s,figure,wear);
   else if(keepsake)rewardSound(s,figure.kind,phaseKey,direction);
   else gachaTouch(s,figure,phaseKey,direction,wear);
   return true;

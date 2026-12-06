@@ -61,19 +61,20 @@ export function dropsGem(seed, enemy) {
 }
 const TYPES = {
   jelly: { speed: 69, hp: 10, damage: 3, radius: 21, coins: 2 },
-  dash: { speed: 104, hp: 8, damage: 3, radius: 16, coins: 2 },
-  tin:{speed:69,hp:12,damage:3,radius:24},
-  guard: { speed: 58, hp: 25, damage: 6, radius: 26, coins: 3 },
+  dash: { speed: 144, hp: 6, damage: 2, radius: 13, coins: 2 },
+  tin:{speed:69,hp:12,damage:3,radius:24,coins:3},
+  guard: { speed: 48, hp: 25, damage: 6, radius: 27, coins: 3 },
+  caster: { speed: 77, hp: 13, damage: 2, radius: 21, coins: 3 },
   twin: { speed: 72, hp: 16, damage: 4, radius: 23, coins: 3 },
   mini: { speed: 65, hp: 3, damage: 1, radius: 13, coins: 1 },
-  boss: { speed: 46, hp: 230, damage: 12, radius: 48, coins: 12 },
+  boss: { speed: 40, hp: 230, damage: 12, radius: 48, coins: 12 },
 };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const position = () => ({ x: gate.x, y: gate.y + 91, tx: gate.x, ty: gate.y + 91 });
 export const CASTLE_ALERT_SECONDS = 2.4;
 export const castleUnderAttack = (run, fx) => run.elapsed < (fx.castleAlertUntil ?? 0);
-export const emptyEffects = () => ({ motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], soundBeat:emptyCombatBeat(), hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
+export const emptyEffects = () => ({ enemyShots: [], motes: [], beams: [], rings: [], labels: [], coins: [], taps: [], sparks: [], moments: [], soundBeat:emptyCombatBeat(), hitSignal:null, bossDefeatSerial:0, cast:null, crewCasts:{}, castleHitSerial:0, castleAlertUntil:0, impact: 0, heroHit: 0, lastHitStyle: null });
 
 export function random(state) {
   state.rng = (Math.imul(state.rng, 1664525) + 1013904223) >>> 0;
@@ -90,7 +91,7 @@ export function newRun(area, trial = null, seed = Date.now(), unlockedTechs=[]) 
   const rule = trial === null ? null : trials[trial].rule;
   const maxHp = rule === 'fragile' ? 71 : 104;
   return {
-    area, trial, wave: 0, elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
+    area, trial, wave: 0, watchPressure:[0,0,0,0], elapsed: 0, waveTime: 0, rng: seed >>> 0, player: position(),
     shopKit:defaultShopKit(), heroHp: 54, heroSafe: 0, heroFalls: 0, heroBarrier: 0, techs: Object.fromEntries(cleanTechids(unlockedTechs).map(key=>[key,1])), techAt: {}, fieldOpened: 0, fieldClaims: {}, chestGuards: 0, chestFollowers: 0, chestRecruitCount: 0, escortHeading: -Math.PI/2,
     hp: maxHp, maxHp, coins: rule === 'fragile' ? 14 : area === 0 && trial === null ? 0 : 5,
     arena: 4, battlePacing:2, treasurePaid: -1, forgeNext:0, allyAt:0, forgeRanks:{power:0,friend:rule==='team'?4:0,castle:0}, patrolMask:0, legacyMagicRank:0, starFollowers:0, starRushUntil:0, starBurstAt:0, magic:MAGIC_MAX, clearSweep:null, calls:0, cargo: 0, deposited: 0, deposits: 0, depositAt: 0, pickups: 0, bursts: 0, level: 1, xp: 0, study: STUDY_CHARGE, studyCount: 0, blessing: 0, magicRush:false, spellAt: 0,
@@ -103,6 +104,7 @@ export function newRun(area, trial = null, seed = Date.now(), unlockedTechs=[]) 
 }
 export function nextWave(run) {
   run.wave++;
+  run.watchPressure=[0,0,0,0];
   run.waveTime = 0;
   run.spawnAt = .14;
   run.spellAt = 0;
@@ -153,9 +155,9 @@ export function escortSpot(run,i) {
     y:clamp(p.y-Math.sin(angle)*behind+Math.cos(angle)*side,35,height-35),
   };
 }
-export function lootGuardSpot(i) {
-  const angle=Math.PI*(.25+i*.5);
-  return {x:gate.x+Math.cos(angle)*148,y:gate.y+Math.sin(angle)*148};
+export function lootGuardSpot(i,run=null) {
+  const post=watchPosts(run??{})[i%4],angle=(i-1)*Math.PI/2;
+  return {x:post.x-Math.cos(angle)*31+Math.sin(angle)*44,y:post.y-Math.sin(angle)*31-Math.cos(angle)*44};
 }
 export function upgradeCost(run,key) {
   const item=upgrades[key], rank=forgeRank(run,key);
@@ -222,6 +224,7 @@ function trackPatrol(run,fx){
 export function revive(run) {
   if (run.outcome !== 'lost') return false;
   run.hp = run.maxHp;
+  run.watchPressure=[0,0,0,0];
   run.heroHp = heroMaxHp(run);
   run.heroSafe = 2.5;
   run.player = position();
@@ -231,6 +234,7 @@ export function revive(run) {
     enemy.x = clamp(gate.x + Math.cos(angle) * safe, 24, width - 24);
     enemy.y = clamp(gate.y + Math.sin(angle) * safe, 36, height - 36);
     enemy.attackAt = run.waveTime + 4;
+    enemy.rangedAt=run.waveTime+4;delete enemy.aim;
   }
   run.outcome = 'play';
   run.blessing = Math.max(run.blessing, 9);
@@ -252,7 +256,7 @@ function isOpening(run, index) {
 }
 function chooseType(run, rush) {
   if (rush) {
-    const pattern = ['guard','dash','dash','jelly','guard','twin','dash','jelly','guard','dash','twin'];
+    const pattern = ['dash','dash','dash','jelly','dash','guard','dash','twin','dash','dash','guard','dash'];
     return pattern[(run.spawned + run.area + run.wave * 2) % pattern.length];
   }
   if (isOpening(run, run.spawned)) return run.spawned % 7 === 3 ? 'dash' : 'jelly';
@@ -268,8 +272,8 @@ function spawn(run, type, x, y, elite = false, rush = false, midboss=false) {
   const hp = midboss?131+16*run.area+37*Number(run.trial!==null):type==='tin'?spec.hp+run.area:spec.hp + (boss ? 23 * run.area + 36 * (run.trial !== null) : Math.floor(run.area * (isOpening(run,run.spawned) ? .65 : 1.7) + run.wave * 3.3)) + (elite ? (run.trial===null && run.area>=3?29:40) : 0) + (rush ? boss ? (run.trial===null?70+20*run.area:100+34*run.area) : elite ? (run.trial===null?7+5*run.area:7+8*run.area) : 2 + run.wave * 2 : 0);
   run.enemies.push({
     id: ++run.serial, x, y, type, elite, rush, ...(midboss?{midboss:true}:{}), hp, max:hp, radius: spec.radius * (midboss?1.89:elite ? 1.60 : 1.16),
-    speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? 1.10 : 1),
-    attackAt: 0, hit: 0, slow: 0, stage: 0, cue: 0,
+    speed: spec.speed * (run.trial === 0 ? 1.16 : 1) * (rush && !elite ? (type==='dash'?1.14+run.area*.012:1.10) : 1),
+    attackAt: 0, rangedAt:run.waveTime+1.7+(run.serial%5)*.39, hit: 0, slow: 0, stage: 0, cue: 0,
   });
 }
 function waveSpawns(run) {
@@ -307,10 +311,11 @@ function waveSpawns(run) {
     const family=chooseType(run,rush);
     // Replace a few regular spawns, not a full front; no early tutorial or boss change.
     const tin=!first && run.wave===1 && i===1 && index===plan.rush && !run.enemies.some(e=>e.type==='tin');
-    const type=tin?'tin':(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
-    const elite=type!=='tin'&&!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
+    const type=tin?'tin':(!first && index>=plan.build && (run.wave>0||run.area>0) && i===Math.min(4,group-1) && group>=4)?'caster':(rush && i===0) || (!rush && plan.style==='escort' && i===0 && index>=plan.build) ? 'guard' : family;
+    const elite=type!=='tin'&&type!=='caster'&&type!=='dash'&&!first && (rush ? type==='guard' && (i===0 || run.area>=2 && i%3!==1) : run.spawned%32===21);
     const spread=(random(run)-.5)*(first?158:rush?300:312);
-    const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135);
+    const stagger=type==='dash'&&rush?[-35,12,64,30][(i+side)%4]:0;
+    const edge=first ? 322+i*18+random(run)*80 : (rush?550:594)+random(run)*(rush?131:135)+(type==='caster'?34:0)+stagger;
     const x=side===1?gate.x+edge:side===3?gate.x-edge:gate.x+spread;
     const y=side===2?gate.y+edge:side===0?gate.y-edge:gate.y+spread;
     spawn(run,type,x,y,elite,rush);run.spawned++;
@@ -319,9 +324,44 @@ function waveSpawns(run) {
     : first ? plan.settle?6.1:4.65 : rush ? 3.8-Math.min(5,run.area)*.065+.30*random(run) : plan.pulse*(.89+random(run)*.22);
   run.spawnAt=compact?spawnTimeFor(plan,run.spawned):run.waveTime+gap;
 }
-export function friendSpot(index, guard = false) {
-  const angle = (index>=3 ? (index===3?.05:1.05) : index * 2 / 3 + (guard ? .17 : 1.17)) * Math.PI;
-  return { x: gate.x + Math.cos(angle) * (guard ? 112 : 176), y: gate.y + Math.sin(angle) * (guard ? 112 : 176) };
+// Four visible sentries start outside the refill circle. A busy lane gradually
+// gives ground; a cleared lane walks back out instead of snapping to its post.
+const WATCH_DISTANCE=251;
+const WATCH_RETREAT=131;
+export const watchLane=e=>(Math.round(Math.atan2(e.y-gate.y,e.x-gate.x)/(Math.PI/2))+1+4)%4;
+export function watchPosts(run) {
+  return Array.from({length:4},(_,side)=>{
+    const pressure=run.watchPressure?.[side]??0;
+    const angle=(side-1)*Math.PI/2, r=WATCH_DISTANCE-WATCH_RETREAT*pressure;
+    return {x:gate.x+Math.cos(angle)*r,y:gate.y+Math.sin(angle)*r,side,pressure};
+  });
+}
+function updateWatch(run,dt){
+  run.watchPressure??=[0,0,0,0];
+  const loads=[0,0,0,0];
+  const fronts=watchPosts(run);
+  for(const e of run.enemies){
+    if(e.type==='caster')continue;
+    const lane=watchLane(e), post=fronts[lane];
+    const radial=distance(e,gate), front=distance(post,gate);
+    if(radial<=front+58&&radial>=95)
+      loads[lane]+=e.type==='boss'?3.4:e.midboss?2.7:e.type==='guard'?1.65:e.type==='dash'?.66:.91;
+  }
+  const resilience=1+forgeRank(run,'friend')*.042+(fortGuardCount(run)+chestGuardCount(run))*.075;
+  for(let i=0;i<4;i++){
+    const load=loads[i];
+    const rate=load>0?Math.min(.38,(.072+load*.049+run.area*.007)/resilience):-.30;
+    run.watchPressure[i]=clamp(run.watchPressure[i]+dt*rate,0,1);
+  }
+  return watchPosts(run);
+}
+export function friendSpot(index, guard = false, run=null) {
+  if(guard){
+    const post=watchPosts(run??{})[(index+1)%4],a=index*Math.PI/2;
+    return {x:post.x-Math.cos(a)*27-Math.sin(a)*44,y:post.y-Math.sin(a)*27+Math.cos(a)*44};
+  }
+  const angle = (index>=3 ? (index===3?.05:1.05) : index * 2 / 3+1.17) * Math.PI;
+  return { x: gate.x + Math.cos(angle) * 176, y: gate.y + Math.sin(angle) * 176 };
 }
 function coinFlight(fx, from, to, style, count = 1) {
   for (let i = 0; i < count; i++) {
@@ -469,6 +509,9 @@ function hurt(run, fx, enemy, damage, color, charge = true, style='star',angle=0
   run.hits++;
   if (enemy.hp <= 0) defeat(run, fx, enemy, color, charge);
 }
+// Real damage and visual radius share this measurement (field pixels).
+export const starOrbitRadius=(rank)=>rank>0?reach(250+rank*32):0;
+export const starOrbitDamage=(run,rank)=>2+rank*.85+Math.min(1.6,rankFromLevel(run)*.11+finePower(run)*.12);
 const techCadence=Object.freeze({fire:2.38,lightning:3.25,ice:1.18,wind:1.10,orbit:2.10,barrier:3.75});
 const fastSpell=run=>magicDry(run)||legacyPower(run)<2&&run.blessing<=0;
 const spellCooldown=run=>fastSpell(run)?1.50:magicRushActive(run)?.78:run.blessing>0?1.38:2.60;
@@ -546,10 +589,18 @@ function chestAttacks(run,fx) {
       return swept.length>0;
     });break;
     case 'orbit':ready(key,n=>{
-      const r=reach(153+n*24), close=run.enemies.filter(v=>distance(v,o)<r+v.radius*.33).slice(0,12+n*4);
+      const r=starOrbitRadius(n), close=run.enemies.filter(v=>distance(v,o)<=r).slice(0,18+n*5);
       if(!close.length)return false;
-      fx.rings.push({x:o.x,y:o.y,radius:r,life:.49,color:'#ffe89d',style:key});
-      for(const e of close) strike(run,fx,o,e,4+n*2.3+bonus,'#ffe89d',key);
+      const duration=n===2?.76:.67, color='#ffe89d';
+      fx.rings.push({x:o.x,y:o.y,radius:r,life:duration,duration,color,style:'star-orbit',rank:n,blessed:magicRushActive(run)});
+      castPose(run,fx,o,close[0]);
+      recordLaunch(fx.soundBeat,key); // one sweep, not one cast sound per enemy
+      const damage=starOrbitDamage(run,n);
+      for(let i=0;i<close.length;i++){
+        const e=close[i], angle=Math.atan2(e.y-o.y,e.x-o.x);
+        if(i<5)fx.beams.push({x:e.x-Math.cos(angle)*32,y:e.y-Math.sin(angle)*32-4,tx:e.x,ty:e.y-4,life:.26,duration:.26,color,style:key});
+        hurt(run,fx,e,damage,color,true,key,angle);
+      }
       return true;
     });break;
     case 'barrier':ready(key,n=>{
@@ -574,7 +625,7 @@ function hitHero(run,fx,enemy) {
     fx.rings.push({x:run.player.x,y:run.player.y,radius:68,life:.40,color:'#a3fff0',style:'barrier'});
     return;
   }
-  const damage = enemy.type==='boss' ? 12 : enemy.midboss?10:enemy.elite ? 8 : 4;
+  const damage = enemy.projectile ? (enemy.type==='boss'?11:5) : enemy.type==='boss' ? 12 : enemy.midboss?10:enemy.elite ? 8 : 4;
   run.heroHp=Math.max(0,run.heroHp-damage);
   fx.heroHit=.29;
   if (run.heroHp>0)return;
@@ -776,7 +827,7 @@ function doBossMove(run, enemy, dt) {
   if (enemy.cue === 0) return 1;
   if (enemy.cue < 0) {
     enemy.cue = Math.min(0, enemy.cue + dt);
-    return pattern === 'charge' || pattern === 'final' ? 4 : 1;
+    return pattern === 'charge' || pattern === 'final' ? 1.22 : 1;
   }
   enemy.cue -= dt;
   if (enemy.cue <= 0) {
@@ -787,6 +838,42 @@ function doBossMove(run, enemy, dt) {
     enemy.cue = -1.3;
   }
   return .24;
+}
+export const RANGED_HALT=437;
+function rangedAttack(run,fx,enemy,dt) {
+  const boss=enemy.type==='boss';
+  const gap=distance(enemy,run.player);
+  if(enemy.aim){
+    enemy.aim.left-=dt;
+    if(enemy.aim.left<=0){
+      const {x,y}=enemy.aim;
+      const a=Math.atan2(y-enemy.y,x-enemy.x),span=boss?570:530;
+      const radius=boss?19:11,speed=boss?163:190;
+      const startX=enemy.x+Math.cos(a)*enemy.radius*.52,startY=enemy.y+Math.sin(a)*enemy.radius*.52;
+      (fx.enemyShots??=[]).push({x:startX,y:startY,tx:startX+Math.cos(a)*span,ty:startY+Math.sin(a)*span,boss,radius,speed,life:.25+span/speed,wave:run.wave});
+      delete enemy.aim;
+      enemy.rangedAt=run.waveTime+(boss?4.25:5.5)+(enemy.id%4)*.34;
+    }
+    return true;
+  }
+  if(gap<(boss?540:530)&&run.waveTime>=(enemy.rangedAt??2)){
+    const delay=boss?1.05:.76;
+    enemy.aim={x:run.player.x,y:run.player.y,left:delay,total:delay};
+    return true;
+  }
+  return false;
+}
+function updateEnemyShots(run,fx,dt){
+  fx.enemyShots=(fx.enemyShots??[]).filter(shot=>{
+    if(shot.wave!==run.wave || (shot.life-=dt)<=0)return false;
+    move(shot,shot.tx,shot.ty,shot.speed,dt);
+    if(distance(shot,run.player)<=shot.radius+19){
+      if(!run.heroSafe)hitHero(run,fx,{type:shot.boss?'boss':'caster',projectile:true});
+      fx.rings.push({x:shot.x,y:shot.y,radius:shot.boss?48:29,life:.27,color:shot.boss?'#ff9ad4':'#bbacff'});
+      return false;
+    }
+    return distance(shot,{x:shot.tx,y:shot.ty})>1;
+  });
 }
 export function tick(run, fx, dt) {
   if (run.outcome !== 'play') return;
@@ -814,6 +901,7 @@ export function tick(run, fx, dt) {
   run.heroHp = Math.min(heroMaxHp(run),(run.heroHp ?? heroMaxHp(run))+(inCastle(run.player)?3*dt:0));
   if (run.elapsed >= run.chainUntil) run.chain = 0;
   waveSpawns(run);
+  const posts=updateWatch(run,dt);
   if(starRushActive(run)&&run.elapsed>=(run.starBurstAt??0)){
     addBurstCharge(run,1);
     run.starBurstAt=run.elapsed+STAR_CHARGE_INTERVAL;
@@ -840,11 +928,11 @@ export function tick(run, fx, dt) {
     }
     for (let i=0;i<chestGuardCount(run);i++){
       const hired=i===0?defender:null;
-      shoot(run,fx,lootGuardSpot(i),(hired?.range??173)+allyReach,(hired?.damage??3.5)+defenderScaling+allyScaling,
+      shoot(run,fx,lootGuardSpot(i,run),(hired?.range??153)+allyReach,((hired?.damage??3.5)+defenderScaling+allyScaling)*.55,
         hired?.color??'#fbc57f',hired?.targets??1,'ward','defender-'+i);
     }
-    for (let i = 0; i < fortGuardCount(run); i++) shoot(run, fx, friendSpot(i, true), 170+allyReach,
-      3 + Math.floor(run.level / 6)+allyScaling, '#ffdf88', 1, 'leaf');
+    for (let i = 0; i < fortGuardCount(run); i++) shoot(run, fx, friendSpot(i, true,run), 141+allyReach,
+      1.5 + Math.floor(run.level / 6)*.5+allyScaling*.58, '#ffdf88', 1, 'leaf');
     if (run.castle > 0) shoot(run,fx, gate, 109 + run.castle * 17, 2 + Math.round(run.castle * 1.65), '#ffc994', Math.min(3,run.castle), 'ward');
     run.allyAt=run.waveTime+(teamTrial?.68:.92);
     }
@@ -858,7 +946,17 @@ export function tick(run, fx, dt) {
     if(enemy.wardFlash>0)enemy.wardFlash=Math.max(0,enemy.wardFlash-dt);
     const angle = Math.atan2(enemy.y - gate.y, enemy.x - gate.x);
     const arrival = 96 + (enemy.id % 4) * 11;
-    move(enemy, gate.x + Math.cos(angle) * arrival, gate.y + Math.sin(angle) * arrival, enemy.speed * pace, dt);
+    const caster=enemy.type==='caster';
+    const ranged=caster||enemy.type==='boss';
+    const aiming=ranged&&rangedAttack(run,fx,enemy,dt);
+    const front=posts[watchLane(enemy)];
+    const gap=distance(enemy,gate),postRadius=WATCH_DISTANCE-WATCH_RETREAT*front.pressure;
+    // Holding slows the incoming group, it does not kill anything automatically.
+    const blocked=!caster&&front.pressure<.86&&gap>=postRadius-32&&gap<postRadius+51;
+    const stride=aiming?(caster?0:.26):blocked?(enemy.type==='guard'||enemy.type==='boss'?.43:.30):1;
+    const stop=caster?(enemy.holdRadius??RANGED_HALT+(enemy.id%3)*18):arrival;
+    // Never pull a held or knocked-back monster backwards toward its stand-off target.
+    if(gap>stop)move(enemy,gate.x+Math.cos(angle)*stop,gate.y+Math.sin(angle)*stop,enemy.speed*pace*stride,dt);
     if (!inCastle(run.player) && !run.heroSafe && distance(enemy,run.player) <= enemy.radius + 24) hitHero(run,fx,enemy);
     if (distance(enemy, gate) <= arrival + .8 && enemy.attackAt <= run.waveTime) {
       if (enemy.attackAt === 0) { enemy.attackAt = run.waveTime + .58 + (enemy.id % 6) * .15; continue; }
@@ -875,6 +973,7 @@ export function tick(run, fx, dt) {
       }
     }
   }
+  updateEnemyShots(run,fx,dt);
   for (let index = run.drops.length - 1; index >= 0; index--) {
     const coin = run.drops[index];
     coin.age=Math.min(86400,coin.age+dt);

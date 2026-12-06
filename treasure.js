@@ -1,4 +1,4 @@
-import { inCastle } from './engine.js?v=30';
+import { inCastle } from './engine.js?v=32';
 import { worlds } from './worlds.js?v=30';
 import { gachaDesigns, rewardDesign } from './toy-designs.js?v=30';
 
@@ -141,6 +141,7 @@ export function cleanTreasure(value) {
     const item=value.items[id];
     if(!item || !valid(item.stock,0,SPARE_CAP) || !valid(item.wear,0,uses-1) || !valid(item.broken,0,maxCount)) continue;
     out.items[id]={stock:item.stock,wear:item.stock?item.wear:0,broken:item.broken};
+    if(item.protected===true)out.items[id].protected=true;
     counted=Math.min(maxCount,counted+item.broken);
   }
   out.broken=Math.max(counted,valid(value.broken,0,maxCount)?value.broken:0);
@@ -225,10 +226,32 @@ export function openChestBatch(profile,run,source,count=10,rng=Math.random) {
   if(source==='battle')run.coins=stagedRun.coins;
   return draws;
 }
-export function squeeze(profile,id) {
+// A shelf lock belongs to the design AND rarity, including spare copies.
+export function protectToy(profile,id,enabled) {
+  const item=profile.treasure.items[id];
+  if(!variantSpecimens[id]||!item?.stock) return false;
+  if(enabled)item.protected=true;
+  else delete item.protected;
+  return true;
+}
+
+export function streakToys(profile) {
+  return variantSpecimens.flatMap(figure=>{
+    const item=profile.treasure.items[figure.id];
+    return item?.stock>0&&!item.protected ? Array.from({length:item.stock},()=>figure) : [];
+  });
+}
+
+export function popShelfToy(profile,id) {
+  const item=profile.treasure.items[id], figure=variantSpecimens[id];
+  if(!figure||!item?.stock||item.protected) return null;
+  return squeeze(profile,id,true);
+}
+
+export function squeeze(profile,id,instant=false) {
   const box=profile.treasure,item=box.items[id],figure=variantSpecimens[id];
   if(!figure || !item?.stock) return null;
-  const wear=++item.wear,cracked=wear===figure.uses;
+  const wear=instant ? figure.uses : ++item.wear,cracked=wear===figure.uses;
   let unlocked=[],glitter=null;
   if(cracked) {
     const before=glitterProgress(profile,figure.baseId);

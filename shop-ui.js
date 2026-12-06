@@ -1,7 +1,7 @@
 import { furniturePicture } from './furniture.js?v=30';
 import { SHOP_ITEMS, GEM_EXCHANGE, shopPrice, buyShopItem, equipShopItem, unequipShopRole, exchangeShopGems } from './shop.js?v=30';
-import { specimens,TREASURE_COST } from './treasure.js?v=30';
-import { drawSpecimen } from './squish-art.js?v=30';
+import { specimens,TREASURE_COST } from './treasure.js?v=32';
+import { drawSpecimen } from './squish-art.js?v=32';
 
 const tabs=[
   {id:'outfit',label:'きせかえ',symbol:'shirt'},

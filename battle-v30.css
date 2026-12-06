@@ -60,7 +60,9 @@ dialog[data-mode="shop"] .shop-item-art canvas{max-height:155px}
 #battle #xp{appearance:none;background:#e5d9ec;border:0;border-radius:20px;overflow:hidden}
 #battle #xp::-webkit-progress-bar{background:#e5d9ec}
 #battle #xp::-webkit-progress-value{background:#63b9dd}
-dialog[data-mode=quiz] .quiz-choice-difficulty{justify-self:start;font-size:clamp(14px,2.4vw,18px);min-height:44px}
+dialog[data-mode=quiz] .quiz-bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+dialog[data-mode=quiz] .quiz-bottom button{min-height:44px;font-size:clamp(13px,2.3vw,16px)}
+dialog[data-mode=quiz] .quiz-choice-difficulty{color:#624666;background:#faefee;border-color:#d4b6ca}
 @media(orientation:portrait){#battle{height:calc(100dvh - max(10px,env(safe-area-inset-top)) - max(10px,env(safe-area-inset-bottom)))}}
 #battle .battle-left #burst{pointer-events:auto}
 #battle #chain{left:clamp(69px,10vw,130px);top:auto;bottom:61px}
