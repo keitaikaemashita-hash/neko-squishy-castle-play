@@ -1,3 +1,4 @@
+import { writingExample } from './writing-examples.js?v=34';
 import { checkStroke, WRITING_SETS } from './writing.js?v=33';
 import { cleanWriting, clearWritingRound, drawWritingRound, writingLevelCost, WRITING_ROUND_SIZE } from './writing-state.js?v=33';
 
@@ -6,6 +7,17 @@ const SVG='http://www.w3.org/2000/svg';
 const BOARD_SIZE=109;
 const BATCH=16;
 const escape=x=>String(x??'').replace(/[&<>"']/g,a=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[a]));
+const exampleWord=(word,char)=>word.split(char).map(escape).join('<mark>'+escape(char)+'</mark>');
+function exampleCard(char){
+  const example=writingExample(char);
+  if(!example)return '';
+  const {word,reading,before,after}=example;
+  const written=exampleWord(word,char);
+  return '<aside class="writing-context" aria-label="ことばの よみと れいぶん">'
+    +'<p class="writing-reading"><span class="writing-context-label">よみ</span><ruby>'+written
+    +'<rp>（</rp><rt>'+escape(reading)+'</rt><rp>）</rp></ruby></p>'
+    +'<p class="writing-example"><span class="writing-context-label">れいぶん</span><span>'+escape(before)+written+escape(after)+'</span></p></aside>';
+}
 const feedback={
   short:'ゆびを すべらせて、ひとつの せんを かこう。',
   start:'はじまりの てんを たしかめよう。',
@@ -187,7 +199,7 @@ export function writingRoom({profile,openPanel,heading,button,on,save,cue=()=>{}
       +(round?'<div class="writing-round-meter" aria-label="くんれん '+(round.index+1)+'もんめ">'
         +'<strong>'+(round.index+1)+' / '+WRITING_ROUND_SIZE+' もんめ</strong>'
         +'<div aria-hidden="true">'+Array.from({length:WRITING_ROUND_SIZE},(_,i)=>'<i class="'+(i<round.index?'done':i===round.index?'now':'')+'"></i>').join('')+'</div></div>':'')
-      +'<div class="writing-practice"><div class="writing-board-box"><svg class="writing-board" id="writing-board" aria-label="'+char+' の かきとりマス" viewBox="0 0 109 109">'
+      +'<div class="writing-practice">'+exampleCard(char)+'<div class="writing-board-box"><svg class="writing-board" id="writing-board" aria-label="'+char+' の かきとりマス" viewBox="0 0 109 109">'
       +'<path d="M54.5 3V106M3 54.5H106" class="writing-cross"/>'
       +'<g id="writing-guide"></g><g id="writing-drawn"></g><g id="writing-demo"></g>'
       +'<path id="writing-ink" class="writing-own" d=""/><g id="writing-start"></g></svg>'

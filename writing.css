@@ -93,3 +93,21 @@ dialog[data-mode="writing"] #panel{padding:clamp(13px,2.6vw,25px)}
 .writing-round-meter i.now{background:#ffd58d;outline:1px solid #cb925d}
 .writing-confirm-note{font-size:clamp(17px,4vw,22px);font-weight:750}
 @media(max-height:535px) and (orientation:landscape){.writing-round-meter{padding:0 8px}.writing-round-meter i{height:7px}}
+
+/* Keep readings above the writing area without crowding the touch controls. */
+.writing-context{grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 16px;padding:6px 12px;background:#fffaf0;border:2px solid #e5bfce;border-radius:16px;color:#533050}
+.writing-context p{display:flex;align-items:center;gap:7px;margin:0;min-width:0;line-height:1.55}
+.writing-context-label{padding:2px 6px;border-radius:8px;background:#f3dfeb;font-size:clamp(12px,1.8vw,15px);line-height:1.45;font-weight:850;color:#6b3d62;flex:none;white-space:nowrap}
+.writing-reading{font-weight:900;font-size:clamp(18px,3vw,25px)}
+.writing-reading rt{font-size:clamp(12px,1.9vw,15px);font-weight:800}
+.writing-example{font-size:clamp(15px,2.5vw,19px);font-weight:750}
+.writing-context mark{background:#ffedac;color:#552248;border-radius:.17em;padding:0 .08em}
+@media(max-width:480px) and (orientation:portrait){
+  .writing-context{grid-template-columns:1fr;gap:3px;padding:5px 9px}
+  .writing-context .writing-example{align-items:baseline}
+}
+@media(max-height:535px) and (orientation:landscape){
+  .writing-context{padding:3px 8px;gap:6px 12px}
+  .writing-context p{line-height:1.32}
+  .writing-board-box{width:min(90%,53vh,53dvh)}
+}

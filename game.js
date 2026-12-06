@@ -1130,7 +1130,7 @@ async function enterWriting(back,training=false){
   on('study-back',back);
   const marker=$('study-back');
   try{
-    const {writingRoom}=await import('./writing-ui.js?v=33');
+    const {writingRoom}=await import('./writing-ui.js?v=34');
     if(marker.isConnected){
       const studio=writingRoom({profile,openPanel,heading,button,on,cue,rewardFor:writingReward,grantReward:grantWritingReward,grantSpecimenReward:grantSpecimen,
         save:()=>{
