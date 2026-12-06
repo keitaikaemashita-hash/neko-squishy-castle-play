@@ -85,3 +85,19 @@ dialog[data-mode="home"] #panel,dialog[data-mode="home-talk"] #panel,dialog[data
 .home-shelf-doors .home-door-art{position:relative;isolation:isolate;display:grid;place-items:center;width:clamp(44px,11vw,74px);
   height:49px;border-bottom:5px solid #b5805f;border-radius:8px 8px 3px 3px;background:#fff9e3a8;box-shadow:0 2px #98664b55}
 .home-shelf-doors .home-door-art canvas{display:block;width:100%;height:auto;max-height:51px;object-fit:contain}
+
+/* Permanent squishies sit in their own window nook, not in furniture slots or gacha. */
+.home-pig-nook{position:absolute;left:50%;bottom:52%;transform:translateX(-50%);z-index:52;display:flex;align-items:end;justify-content:center;gap:clamp(13px,3vw,25px);width:max-content;max-width:80%;isolation:isolate}
+.home-pig-nook::before{content:"";position:absolute;z-index:-1;inset:auto 0 13px;height:15px;border-radius:50%;background:#d491965a;box-shadow:0 2px 7px #90585d38}
+.home-pig{display:grid;place-items:center;border:none;background:none;padding:0 2px;min-width:44px;min-height:44px;width:clamp(67px,14vw,122px);color:#663f45;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.home-pig>img{display:block;width:100%;height:clamp(60px,12vw,100px);object-fit:contain;object-position:center bottom;filter:drop-shadow(0 3px 2px #88505c45);user-select:none;pointer-events:none;transform-origin:50% 100%;transition:transform .16s ease-out}
+.home-pig:active>img{transform:scale(1.09,.90)}
+.home-pig:focus-visible{outline:3px solid #b56d8b;outline-offset:4px;border-radius:14px}
+.home-pig>b{padding:3px 7px;border:1px solid #d5a08c;border-radius:20px;background:#fff3df;color:#653e46;font-size:clamp(11px,2.2vw,15px);line-height:1.25;white-space:nowrap}
+.home-pig[data-home-pig="butajiro"]>b{background:#f5f8ff;border-color:#9baac6;color:#4d5176}
+.pig-forever-label{padding:4px 8px;border-radius:999px;background:#ffece0;color:#844757;font-weight:850}
+.touch-pad.home-pig-touch{background:radial-gradient(ellipse at 50% 63%,#fff7e7 0%,#fae0cb 53%,#edb9b6 100%);border-color:#d79ca2}
+.home-pig-touch .touch-hint{background:#fff4de;color:#7a3d56}
+.home-pig-touch .touch-word{color:#a34c67}
+@media(max-height:500px) and (orientation:landscape){.home-pig>img{height:clamp(54px,16dvh,82px)}}
+@media(prefers-reduced-motion:reduce){.home-pig>img{transition:none}}

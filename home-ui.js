@@ -1,3 +1,4 @@
+import { HOME_PIGS } from './home-pigs.js?v=36';
 import { FURNITURE,furnitureById,furniturePicture } from './furniture.js?v=33';
 import { claimHomeGift, claimGardenSpecimen, HOME_GIFT_LIMIT, HOME_GRID, homeShelves, homeSoldiers, setFurniture } from './home-state.js?v=33';
 import { applyShopKit,equipShopItem,SHOP_ITEMS } from './shop.js?v=33';
@@ -126,6 +127,8 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   district=Math.min(district,Math.max(0,Math.ceil(guests.length/6)-1));
   const showGuests=guests.slice(district*6,district*6+6);
   let activeGuest=-1;
+  const pigs=!gardening&&!placing&&playToy?'<div class="home-pig-nook" aria-label="ぶたの きょうだい">'+
+    HOME_PIGS.map(pig=>'<button type="button" class="home-pig" data-home-pig="'+pig.id+'"><img src="'+safe(pig.art)+'" alt="" draggable="false"><b>'+safe(pig.name)+'</b></button>').join('')+'</div>':'';
   const shelves=gardening?null:homeShelves(profile);
   const left=HOME_GIFT_LIMIT-profile.home.giftsUsed;
   const chosenItem=furnitureById.get(chosen);
@@ -145,12 +148,12 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
   <nav class="home-tabs" aria-label="おうちの ばしょ"><button id="home-room" aria-pressed="${!gardening}">🏠 おへや</button><button id="home-garden" aria-pressed="${gardening}">🌿 おさんぽ</button></nav>
   <div class="home-scene${placing?' decorating':''}" id="home-scene" tabindex="0" aria-label="ゆかを タップすると あるけます。やじるしキーでも うごきます。">
     ${gardening?sky:room}<img class="home-backdrop" src="./assets/home/${gardening?'garden':'room'}.webp" alt="" aria-hidden="true" decoding="async">
-    ${furnitureMarkup}
+    ${furnitureMarkup}${pigs}
     ${gardening&&!placing&&!profile.home.gardenPicked?'<button type="button" id="garden-squish" class="garden-squish" aria-label="おにわの スクイーズを ひろう"><span aria-hidden="true">🎁</span><small>ひろう</small></button>':''}
     <div class="home-cat" id="home-hero" aria-hidden="true"><canvas width="180" height="124"></canvas><b>もちおう</b></div>
     ${showGuests.map((guest,i)=>`<button type="button" class="home-cat guest" data-guest="${i}" ${placing?'disabled':''} aria-expanded="false" aria-controls="home-bubble" aria-label="${guest.name}のおはなしを ひらく"><canvas width="156" height="113" aria-hidden="true"></canvas><b>${guest.name}</b></button>`).join('')}${gardening?'<button type="button" id="home-bubble" class="home-bubble" hidden></button>':''}${dots}
   </div>
-  <p class="home-feedback" id="home-feedback" role="status">${message||(placing?(chosenItem?chosenItem.name+'：＋を タップ':'おきたい かぐを えらぼう'):wards?'きたい ふくを タップ':gardening?(guests.length?'ゆかを タップで あるく。へいしを タップしたら、ふきだしを タップ。':'ゆかを タップで あるく。なかまの へいしは おにわに くるよ。'):'ゆかを タップで あるく。スクイーズは 2つの たなに あるよ。')}</p>
+  <p class="home-feedback" id="home-feedback" role="status">${message||(placing?(chosenItem?chosenItem.name+'：＋を タップ':'おきたい かぐを えらぼう'):wards?'きたい ふくを タップ':gardening?(guests.length?'ゆかを タップで あるく。へいしを タップしたら、ふきだしを タップ。':'ゆかを タップで あるく。なかまの へいしは おにわに くるよ。'):'ぶたたろう・ぶたじろうを タップして ぷにぷに！')}</p>
   <div class="home-actions"><button type="button" id="home-layout" aria-pressed="${placing}">🪑 かぐを おく</button>${gardening?'<button type="button" id="home-training">⚔ くんれんじょう</button><button type="button" id="home-kuku">🔢 くく れんしゅう</button>':`<button type="button" id="home-wear" aria-pressed="${wards}">👕 きがえる</button>`}<button type="button" id="home-shop">🛍 おみせ</button>${guests.length>6?'<button type="button" id="home-next-guests">🐾 つぎの なかま</button>':''}</div>
   ${placing?parts.length?'<div class="home-choices" aria-label="もっている かぐ">'+props+'</div>'+(chosen&&profile.home.furniture[chosen]!==undefined?button('home-store','この かぐを しまう'):''):'<p class="home-empty">まだ かぐが ないよ。おみせの「かぐ」を みてみよう。</p>':''}
   ${wards?'<div class="home-choices" aria-label="もっている ふく">'+clothes+'</div>':''}
@@ -187,6 +190,11 @@ export function homeRoom({profile,openPanel,heading,button,on,save,goBack,shop,p
     drawSpecimen(canvas,shelves[canvas.dataset.doorPreview][0].figure,{tiny:true});
    }
    on('home-clear-shelf',()=>shelf('clear'));on('home-gacha-shelf',()=>shelf('gacha'));
+   for(const node of scene.querySelectorAll('[data-home-pig]')){
+    const pig=HOME_PIGS.find(x=>x.id===node.dataset.homePig);
+    const returnHome=()=>{display();el('home-scene')?.querySelector('[data-home-pig="'+pig.id+'"]')?.focus({preventScroll:true});};
+    node.onclick=()=>playToy(pig,returnHome);
+   }
   }
   if(el('home-next-guests'))on('home-next-guests',()=>{district=(district+1)%Math.ceil(guests.length/6);display();});
   if(el('home-store'))on('home-store',()=>place(chosen,null));
